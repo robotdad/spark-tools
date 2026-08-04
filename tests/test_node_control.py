@@ -161,14 +161,29 @@ def test_local_change_can_rollback_and_restart_failure_restores_backup(sandbox):
 
 
 def test_rollback_dry_run_is_non_mutating(sandbox):
-    backup = sandbox[0] / "node-changes/review-id"
+    change_id = "20260804T120000Z-alpha-1234"
+    backup = sandbox[0] / f"node-changes/{change_id}"
     backup.mkdir(parents=True)
     before_d = (sandbox[0] / "node.env.alpha").read_bytes()
     before_a = (sandbox[0] / "node.env").read_bytes()
-    result = invoke(sandbox, "spark-set-model", "--rollback", "review-id", "--node", "alpha", "--dry-run")
+    result = invoke(sandbox, "spark-set-model", "--rollback", change_id, "--node", "alpha", "--dry-run")
     assert result.returncode == 0, result.stderr
     assert (sandbox[0] / "node.env.alpha").read_bytes() == before_d
     assert (sandbox[0] / "node.env").read_bytes() == before_a
+    assert "systemctl" not in action_log(sandbox)
+
+
+@pytest.mark.parametrize("node", ("alpha", "beta"))
+@pytest.mark.parametrize("bad_id", ("review'id;touch /tmp/pwned", "x$(touch /tmp/pwned)", "../review-id"))
+def test_rollback_rejects_metacharacters_before_any_action(sandbox, node, bad_id):
+    before_d = (sandbox[0] / f"node.env.{node}").read_bytes()
+    before_a = (sandbox[0] / "node.env").read_bytes()
+    result = invoke(sandbox, "spark-set-model", "--rollback", bad_id, "--node", node, "--dry-run")
+    assert result.returncode != 0
+    assert "Invalid rollback change ID" in result.stderr
+    assert (sandbox[0] / f"node.env.{node}").read_bytes() == before_d
+    assert (sandbox[0] / "node.env").read_bytes() == before_a
+    assert "ssh " not in action_log(sandbox)
     assert "systemctl" not in action_log(sandbox)
 
 
