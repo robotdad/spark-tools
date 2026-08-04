@@ -342,9 +342,13 @@ if test -f \"\$d/node.env\"; then cp \"\$d/node.env\" '${_active}.tmp' && mv '${
     spark_render_node_env "$NEW_MODEL" "$_candidate" \
         "$NEW_TP" "$NEW_CTX" "$NEW_MEM" "$NEW_SERVED"
 
+    spark_node_cache_complete "$NODE" "$NEW_MODEL" \
+        || spark_die "Model cache is missing or incomplete on ${NODE}: ${NEW_MODEL}"
+
     if [[ "$DRY_RUN" == true ]]; then
         echo "[dry-run] Target: ${NODE}"
-        echo "[dry-run] Validate complete cache for ${NEW_MODEL} on ${NODE}"
+        echo "[dry-run] Completed cache validation for ${NEW_MODEL} on ${NODE}"
+        echo "[dry-run] Back up ${_durable} and ${_active} under ${_changes}/<generated-change-id>"
         echo "[dry-run] Atomically replace ${_durable}"
         echo "[dry-run] Atomically replace ${_active}"
         echo "[dry-run] Restart spark-vllm-standalone on ${NODE}"
@@ -352,9 +356,6 @@ if test -f \"\$d/node.env\"; then cp \"\$d/node.env\" '${_active}.tmp' && mv '${
         cat "$_candidate"
         exit 0
     fi
-
-    spark_node_cache_complete "$NODE" "$NEW_MODEL" \
-        || spark_die "Model cache is missing or incomplete on ${NODE}: ${NEW_MODEL}"
 
     CHANGE_ID="$(date -u +%Y%m%dT%H%M%SZ)-${NODE}-$$"
     _backup="${_changes}/${CHANGE_ID}"

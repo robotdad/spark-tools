@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import textwrap
 from pathlib import Path
@@ -179,12 +180,24 @@ def test_set_model_dry_run_handles_both_targets_with_no_actions(sandbox, target)
     )
     assert result.returncode == 0, result.stderr
     assert f"node.env.{target}" in result.stdout
-    assert "ssh " not in action_log(sandbox)
+    assert (
+        f"[dry-run] Completed cache validation for nvidia/Qwen3-14B-FP4 on {target}"
+        in result.stdout
+    )
+    if target == "alpha":
+        assert "ssh " not in action_log(sandbox)
+    else:
+        assert "ssh " in action_log(sandbox)
+        assert " beta " in action_log(sandbox)
+        assert "find " in action_log(sandbox)
     assert "systemctl " not in action_log(sandbox)
     assert "scp " not in action_log(sandbox)
+    assert "cat >" not in action_log(sandbox)
+    assert not (sandbox[0] / "node-changes").exists()
 
 
 def test_set_model_renders_complete_conservative_gemma_profile(sandbox):
+    create_hf_cache(Path(sandbox[1]["HOME"]), "google/gemma-4-26B-A4B-it")
     result = invoke(
         sandbox,
         "spark-set-model",
@@ -403,6 +416,69 @@ def test_invalid_canonical_cache_fails_before_any_config_or_service_action(
         )
     } == before
     assert "systemctl restart" not in action_log(sandbox)
+
+
+@pytest.mark.parametrize("target", ("alpha", "beta"))
+@pytest.mark.parametrize(
+    "defect",
+    ("metadata-only", "incomplete", "valid-plus-dangling", "missing"),
+)
+def test_dry_run_rejects_invalid_target_cache_without_mutation(sandbox, target, defect):
+    model_cache = (
+        Path(sandbox[1]["HOME"])
+        / ".cache/huggingface/hub/models--nvidia--Qwen3-14B-FP4"
+    )
+    weights = sorted((model_cache / "snapshots/revision").iterdir())
+    blobs = sorted((model_cache / "blobs").iterdir())
+    if defect == "metadata-only":
+        for weight in weights:
+            weight.unlink()
+    elif defect == "incomplete":
+        (model_cache / "blobs/partial.incomplete").write_text("partial")
+    elif defect == "valid-plus-dangling":
+        blobs[-1].unlink()
+    else:
+        shutil.rmtree(model_cache)
+
+    before = {
+        path.name: path.read_bytes()
+        for path in (
+            sandbox[0] / "node.env.alpha",
+            sandbox[0] / "node.env.beta",
+            sandbox[0] / "node.env",
+        )
+    }
+    result = invoke(
+        sandbox,
+        "spark-set-model",
+        "nvidia/Qwen3-14B-FP4",
+        "--node",
+        target,
+        "--dry-run",
+    )
+
+    assert result.returncode != 0
+    assert "incomplete" in result.stderr
+    assert {
+        path.name: path.read_bytes()
+        for path in (
+            sandbox[0] / "node.env.alpha",
+            sandbox[0] / "node.env.beta",
+            sandbox[0] / "node.env",
+        )
+    } == before
+    assert not (sandbox[0] / "node-changes").exists()
+    actions = action_log(sandbox)
+    if target == "alpha":
+        assert "ssh " not in actions
+    else:
+        assert "ssh " in actions
+        assert " beta " in actions
+        assert "find " in actions
+    assert "cat >" not in actions
+    assert "mkdir " not in actions
+    assert " mv " not in actions
+    assert "systemctl" not in actions
 
 
 def test_remote_change_is_atomic_and_remote_rollback_is_targeted(sandbox):
