@@ -241,6 +241,88 @@ spark_read_topology() {
     fi
 }
 
+# --- Node-local split control -----------------------------------------------
+# Public --node commands accept only the two configured hostnames.  Resolution
+# is deliberately configuration-driven: no command assumes monad/dyad.
+spark_require_split_node() {
+    local host="$1"
+    [[ "$(spark_read_topology)" == "split" ]] \
+        || spark_die "--node is available only in split topology."
+    [[ "$host" == "$SPARK_PRIMARY_HOST" || "$host" == "$SPARK_SECONDARY_HOST" ]] \
+        || spark_die "Node '$host' is not a configured primary/secondary hostname."
+}
+
+spark_node_is_local() {
+    [[ "$1" == "$(hostname -s)" ]]
+}
+
+spark_node_run() {
+    local host="$1"
+    shift
+    if spark_node_is_local "$host"; then
+        bash -c "$*"
+    else
+        spark_ssh "$host" "$*"
+    fi
+}
+
+spark_node_systemctl() {
+    local host="$1" verb="$2"
+    if spark_node_is_local "$host"; then
+        sudo systemctl "$verb" spark-vllm-standalone
+    else
+        spark_ssh "$host" "sudo systemctl ${verb} spark-vllm-standalone"
+    fi
+}
+
+# A complete cache has at least one snapshot weight file.  Directory existence
+# alone is not sufficient: interrupted downloads leave that behind.
+spark_node_cache_complete() {
+    local host="$1" model="$2"
+    local hub="${HF_HOME:-${HOME}/.cache/huggingface}/hub"
+    local cache="${hub}/models--${model//\//--}"
+    local check
+    printf -v check "test -d %q && test -n \"\$(find %q/snapshots -type f \\( -name '*.safetensors' -o -name '*.bin' \\) -print -quit 2>/dev/null)\"" \
+        "$cache" "$cache"
+    spark_node_run "$host" "$check"
+}
+
+# Render the eight fields consumed by spark-vllm-standalone.  Profiles own
+# image/entrypoint/argument compatibility; generic node templates do not.
+spark_render_node_env() {
+    local model="$1" output="$2"
+    local tp="${3:-}" ctx="${4:-}" mem="${5:-}" served="${6:-}"
+    local profile
+    profile="$(spark_resolve_profile "$model")" \
+        || spark_die "No model profile found for '$model'."
+
+    unset VLLM_IMAGE VLLM_SERVE_CMD VLLM_EXTRA_ARGS
+    unset PROFILE_DEFAULT_TP_SIZE PROFILE_DEFAULT_MAX_MODEL_LEN
+    unset PROFILE_DEFAULT_GPU_MEM_UTIL PROFILE_DEFAULT_SERVED_MODEL_NAME
+    # shellcheck source=/dev/null
+    source "$profile"
+    [[ -n "${VLLM_IMAGE:-}" ]] || spark_die "Profile is missing VLLM_IMAGE: $profile"
+    [[ -n "${VLLM_EXTRA_ARGS:-}" ]] || spark_die "Profile is missing VLLM_EXTRA_ARGS: $profile"
+    [[ -n "${PROFILE_DEFAULT_TP_SIZE:-}" ]] || spark_die "Profile is missing PROFILE_DEFAULT_TP_SIZE: $profile"
+    [[ -n "${PROFILE_DEFAULT_MAX_MODEL_LEN:-}" ]] || spark_die "Profile is missing PROFILE_DEFAULT_MAX_MODEL_LEN: $profile"
+    [[ -n "${PROFILE_DEFAULT_GPU_MEM_UTIL:-}" ]] || spark_die "Profile is missing PROFILE_DEFAULT_GPU_MEM_UTIL: $profile"
+
+    tp="${tp:-$PROFILE_DEFAULT_TP_SIZE}"
+    ctx="${ctx:-$PROFILE_DEFAULT_MAX_MODEL_LEN}"
+    mem="${mem:-$PROFILE_DEFAULT_GPU_MEM_UTIL}"
+    served="${served:-${PROFILE_DEFAULT_SERVED_MODEL_NAME:-$model}}"
+    {
+        printf 'MODEL_NAME=%q\n' "$model"
+        printf 'VLLM_IMAGE=%q\n' "$VLLM_IMAGE"
+        printf 'VLLM_SERVE_CMD=%q\n' "${VLLM_SERVE_CMD:-}"
+        printf 'VLLM_EXTRA_ARGS=%q\n' "$VLLM_EXTRA_ARGS"
+        printf 'TP_SIZE=%q\n' "$tp"
+        printf 'MAX_MODEL_LEN=%q\n' "$ctx"
+        printf 'GPU_MEM_UTIL=%q\n' "$mem"
+        printf 'SERVED_MODEL_NAME=%q\n' "$served"
+    } > "$output"
+}
+
 # --- Dispatch ---
 # Routes to the correct backend script: backends/{mode}/{action}.sh
 spark_dispatch() {

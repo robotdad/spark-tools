@@ -19,7 +19,7 @@ source "${SCRIPT_DIR}/../lib/spark-common.sh"
 
 if [[ "${1:-}" == "-h" ]]; then
     cat << 'SHORT'
-Usage: spark-set-model <model-name> [OPTIONS]
+Usage: spark-set-model <model-name> [OPTIONS] [--node HOST]
 Change the active model configuration (updates model.env).
 
   --tp SIZE        Tensor parallel size (1 for split topology, 2 for cluster)
@@ -27,9 +27,11 @@ Change the active model configuration (updates model.env).
   --mem UTIL       GPU memory utilization fraction (0.0–1.0)
   --served NAME    Short model alias returned by the /v1/models API
   --skip-preflight Skip model cache check on dyad (split mode only)
+  --node HOST      Change only one configured split-topology node
+  --rollback ID    Restore a node-local change (requires --node)
   --dry-run        Show what would change without modifying anything
 
-Split mode:  syncs config to dyad and restarts vllm-standalone on both nodes.
+Split mode:  syncs config to dyad and restarts spark-vllm-standalone on both nodes.
 Ray/Swarm:   config-only update — run 'spark-stop && spark-serve' to apply.
 
 Use 'spark-set-model --help' for the extended reference (designed for AI agents like Amplifier).
@@ -39,6 +41,12 @@ fi
 if [[ "${1:-}" == "--help" ]]; then
     cat << 'EOF'
 spark-set-model — change the active model configuration
+
+Node-local split control:
+  spark-set-model MODEL --node HOST [--tp N --ctx N --mem X --served NAME] [--dry-run]
+  spark-set-model --rollback CHANGE_ID --node HOST
+  Node-local changes atomically replace node.env.HOST and that host's active
+  node.env, restart only spark-vllm-standalone, and print a rollback command.
 
 Updates model.env with the new model name and optional parameter overrides.
 Behavior differs significantly based on the current topology mode.
@@ -58,8 +66,8 @@ Split mode (monad + dyad each running an independent vLLM instance):
           If N: aborts (model.env is updated locally but NOT synced — nodes are
           out of sync until you run spark-set-model again).
     [2/4] Sync: scp model.env → dyad:~/.config/spark-tools/model.env
-    [3/4] Restart: sudo systemctl restart vllm-standalone  (on monad)
-    [4/4] Restart: ssh dyad sudo systemctl restart vllm-standalone
+    [3/4] Restart: sudo systemctl restart spark-vllm-standalone  (on monad)
+    [4/4] Restart: ssh dyad sudo systemctl restart spark-vllm-standalone
           Waits 5s then prints the first 12 lines of systemctl status from both
           nodes so you can see whether the service came up cleanly.
 
@@ -70,7 +78,7 @@ Ray / Swarm mode:
 WHY THE DIFFERENCE
 ==================
 In split mode, both nodes serve independently and restart is safe immediately —
-each node's vllm-standalone is self-contained. Keeping both nodes in sync is
+each node's spark-vllm-standalone is self-contained. Keeping both nodes in sync is
 critical: an unsync'd dyad will serve the old model while monad serves the new.
 
 In ray/cluster mode, the model is sharded across both nodes simultaneously.
@@ -140,7 +148,7 @@ SIDE EFFECTS
 ============
   - Modifies ~/.config/spark-tools/model.env in-place (sed substitution)
   - Split mode: also writes to dyad:~/.config/spark-tools/model.env via scp
-  - Split mode: immediately restarts vllm-standalone on both nodes
+  - Split mode: immediately restarts spark-vllm-standalone on both nodes
   - Split mode abort (user enters N at prompt): model.env updated locally but
     NOT synced to dyad. Nodes are out of sync.
     Recover with: spark-set-model <previous-model>
@@ -162,11 +170,11 @@ Switch model (split mode — shows the full 4-step sequence):
   ==> [2/4] Syncing model.env → dyad...
     ✓ Synced: /home/user/.config/spark-tools/model.env → dyad:...model.env
 
-  ==> [3/4] Restarting vllm-standalone on monad...
-    ✓ vllm-standalone restarted on monad
+  ==> [3/4] Restarting spark-vllm-standalone on monad...
+    ✓ spark-vllm-standalone restarted on monad
 
-  ==> [4/4] Restarting vllm-standalone on dyad...
-    ✓ vllm-standalone restarted on dyad
+  ==> [4/4] Restarting spark-vllm-standalone on dyad...
+    ✓ spark-vllm-standalone restarted on dyad
 
   Waiting for vLLM instances to start (large models take several minutes)...
 
@@ -177,8 +185,8 @@ Switch model (split mode — shows the full 4-step sequence):
     ... systemctl status output (12 lines) ...
 
   Monitor logs:
-    journalctl -u vllm-standalone -f                      # monad
-    ssh dyad journalctl -u vllm-standalone -f             # dyad
+    journalctl -u spark-vllm-standalone -f                      # monad
+    ssh dyad journalctl -u spark-vllm-standalone -f             # dyad
 
   Check health once ready:
     spark-check
@@ -209,8 +217,8 @@ Preview a model switch without making changes:
   [dry-run] Split mode — would also:
     [1/4] Check model cache on dyad
     [2/4] Sync model.env → dyad
-    [3/4] Restart vllm-standalone on monad
-    [4/4] Restart vllm-standalone on dyad
+    [3/4] Restart spark-vllm-standalone on monad
+    [4/4] Restart spark-vllm-standalone on dyad
 
 Pre-flight failure — model not downloaded on dyad (split mode):
   $ spark-set-model SomeOrg/NewModel
@@ -224,7 +232,7 @@ Pre-flight failure — model not downloaded on dyad (split mode):
   WARNING: Model cache not found on dyad.
   Expected: /home/user/.cache/huggingface/hub/models--SomeOrg--NewModel
 
-  The model must be downloaded on dyad before vllm-standalone can serve it.
+  The model must be downloaded on dyad before spark-vllm-standalone can serve it.
 
   To pre-download on dyad:
     ssh dyad huggingface-cli download 'SomeOrg/NewModel'
@@ -254,6 +262,125 @@ EOF
 fi
 
 spark_load_config
+
+# Node-local control is an additive path.  With no --node, the established
+# cluster/split behavior below remains byte-for-byte compatible.
+if [[ " $* " == *" --node "* ]]; then
+    NODE=""
+    ROLLBACK=""
+    NEW_MODEL=""
+    NEW_TP=""
+    NEW_CTX=""
+    NEW_MEM=""
+    NEW_SERVED=""
+    DRY_RUN=false
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --node) shift; NODE="${1:-}" ;;
+            --rollback) shift; ROLLBACK="${1:-}" ;;
+            --tp) shift; NEW_TP="${1:-}" ;;
+            --ctx) shift; NEW_CTX="${1:-}" ;;
+            --mem) shift; NEW_MEM="${1:-}" ;;
+            --served) shift; NEW_SERVED="${1:-}" ;;
+            --dry-run) DRY_RUN=true ;;
+            --*) spark_die "Unknown option: $1" ;;
+            *) [[ -z "$NEW_MODEL" ]] || spark_die "Unexpected argument: $1"; NEW_MODEL="$1" ;;
+        esac
+        shift
+    done
+    [[ -n "$NODE" ]] || spark_die "--node requires a hostname."
+    spark_require_split_node "$NODE"
+
+    _changes="${SPARK_CONFIG_DIR}/node-changes"
+    _durable="${SPARK_CONFIG_DIR}/node.env.${NODE}"
+    _active="${SPARK_CONFIG_DIR}/node.env"
+
+    _restore_node_change() {
+        local id="$1"
+        local restore="set -e; d=$(printf %q "${_changes}/${id}"); \
+test -d \"\$d\"; \
+if test -f \"\$d/node.env.${NODE}\"; then cp \"\$d/node.env.${NODE}\" '${_durable}.tmp' && mv '${_durable}.tmp' '${_durable}'; else rm -f '${_durable}'; fi; \
+if test -f \"\$d/node.env\"; then cp \"\$d/node.env\" '${_active}.tmp' && mv '${_active}.tmp' '${_active}'; else rm -f '${_active}'; fi"
+        spark_node_run "$NODE" "$restore"
+    }
+
+    if [[ -n "$ROLLBACK" ]]; then
+        [[ -z "$NEW_MODEL" ]] || spark_die "MODEL cannot be combined with --rollback."
+        _restore_node_change "$ROLLBACK" \
+            || spark_die "Rollback '$ROLLBACK' was not found on ${NODE}."
+        spark_node_systemctl "$NODE" restart \
+            || spark_die "Rollback restored files but spark-vllm-standalone restart failed on ${NODE}."
+        echo "Rolled back ${NODE} to change ${ROLLBACK}."
+        exit 0
+    fi
+
+    [[ -n "$NEW_MODEL" ]] || spark_die "Model name required."
+    _candidate="$(mktemp)"
+    trap 'rm -f "${_candidate:-}" "${_manifest:-}"' EXIT
+    # Profile completeness is validated while rendering, before target writes.
+    spark_render_node_env "$NEW_MODEL" "$_candidate" \
+        "$NEW_TP" "$NEW_CTX" "$NEW_MEM" "$NEW_SERVED"
+
+    if [[ "$DRY_RUN" == true ]]; then
+        echo "[dry-run] Target: ${NODE}"
+        echo "[dry-run] Validate complete cache for ${NEW_MODEL} on ${NODE}"
+        echo "[dry-run] Atomically replace ${_durable}"
+        echo "[dry-run] Atomically replace ${_active}"
+        echo "[dry-run] Restart spark-vllm-standalone on ${NODE}"
+        echo "[dry-run] Complete environment:"
+        cat "$_candidate"
+        exit 0
+    fi
+
+    spark_node_cache_complete "$NODE" "$NEW_MODEL" \
+        || spark_die "Model cache is missing or incomplete on ${NODE}: ${NEW_MODEL}"
+
+    CHANGE_ID="$(date -u +%Y%m%dT%H%M%SZ)-${NODE}-$$"
+    _backup="${_changes}/${CHANGE_ID}"
+    _manifest="$(mktemp)"
+    printf 'change_id=%s\ntarget=%s\nmodel=%s\ncreated_utc=%s\n' \
+        "$CHANGE_ID" "$NODE" "$NEW_MODEL" "$(date -u +%FT%TZ)" > "$_manifest"
+
+    _backup_cmd="set -e; mkdir -p '${_backup}'; \
+test ! -f '${_durable}' || cp '${_durable}' '${_backup}/node.env.${NODE}'; \
+test ! -f '${_active}' || cp '${_active}' '${_backup}/node.env'"
+    spark_node_run "$NODE" "$_backup_cmd" || spark_die "Could not create backup on ${NODE}."
+
+    if spark_node_is_local "$NODE"; then
+        cp "$_manifest" "${_backup}/manifest"
+        if ! {
+            cp "$_candidate" "${_durable}.tmp" &&
+            mv "${_durable}.tmp" "$_durable" &&
+            cp "$_candidate" "${_active}.tmp" &&
+            mv "${_active}.tmp" "$_active"
+        }; then
+            _restore_node_change "$CHANGE_ID" || true
+            spark_die "Activation failed; backup restored on ${NODE}."
+        fi
+    else
+        if ! scp -o ConnectTimeout=5 -o StrictHostKeyChecking=no \
+            "$_candidate" "${NODE}:${_durable}.tmp" ||
+           ! scp -o ConnectTimeout=5 -o StrictHostKeyChecking=no \
+            "$_manifest" "${NODE}:${_backup}/manifest.tmp"; then
+            _restore_node_change "$CHANGE_ID" || true
+            spark_die "Transfer failed; backup restored on ${NODE}."
+        fi
+        spark_node_run "$NODE" \
+            "set -e; mv '${_durable}.tmp' '${_durable}'; cp '${_durable}' '${_active}.tmp'; mv '${_active}.tmp' '${_active}'; mv '${_backup}/manifest.tmp' '${_backup}/manifest'" \
+            || { _restore_node_change "$CHANGE_ID" || true; spark_die "Activation failed; backup restored on ${NODE}."; }
+    fi
+
+    if ! spark_node_systemctl "$NODE" restart; then
+        _restore_node_change "$CHANGE_ID" || true
+        spark_node_systemctl "$NODE" restart >/dev/null 2>&1 || true
+        spark_die "Restart failed; backup restored on ${NODE}."
+    fi
+
+    echo "Updated ${NODE} with complete profile-backed environment:"
+    cat "$_candidate"
+    echo "Rollback: spark-set-model --rollback ${CHANGE_ID} --node ${NODE}"
+    exit 0
+fi
 
 [[ $# -lt 1 ]] && spark_die "Model name required. Use --help for usage."
 
@@ -347,6 +474,15 @@ if [[ "$DRY_RUN" == true ]]; then
         echo "  Would require: spark-stop && spark-serve"
     fi
     exit 0
+fi
+
+# Legacy split operation still targets both nodes, but cache validation must
+# precede the first model.env mutation.
+if [[ "$(spark_read_topology)" == "split" && "$SKIP_PREFLIGHT" != true ]]; then
+    spark_node_cache_complete "$SPARK_PRIMARY_HOST" "$NEW_MODEL" \
+        || spark_die "Model cache is missing or incomplete on ${SPARK_PRIMARY_HOST}: ${NEW_MODEL}"
+    spark_node_cache_complete "$SPARK_SECONDARY_HOST" "$NEW_MODEL" \
+        || spark_die "Model cache is missing or incomplete on ${SPARK_SECONDARY_HOST}: ${NEW_MODEL}"
 fi
 
 sed -i "s|^MODEL_NAME=.*|MODEL_NAME=${NEW_MODEL}|" "$SPARK_MODEL_ENV"
@@ -470,12 +606,12 @@ if [[ "$(spark_read_topology)" == "split" ]]; then
     # -----------------------------------------------------------------------
     echo "==> [3/4] Restarting vllm-standalone on ${PRIMARY}..."
 
-    if sudo systemctl restart vllm-standalone 2>/dev/null; then
+    if sudo systemctl restart spark-vllm-standalone 2>/dev/null; then
         echo "  ✓ vllm-standalone restarted on ${PRIMARY}"
     else
         _yellow "  WARNING: Could not restart vllm-standalone on ${PRIMARY}"
         _yellow "           sudo may be required.  Restart manually:"
-        _yellow "           sudo systemctl restart vllm-standalone"
+        _yellow "           sudo systemctl restart spark-vllm-standalone"
     fi
     echo ""
 
@@ -484,12 +620,12 @@ if [[ "$(spark_read_topology)" == "split" ]]; then
     # -----------------------------------------------------------------------
     echo "==> [4/4] Restarting vllm-standalone on ${SECONDARY}..."
 
-    if spark_ssh_tty "$SECONDARY" "sudo systemctl restart vllm-standalone" 2>/dev/null; then
+    if spark_ssh_tty "$SECONDARY" "sudo systemctl restart spark-vllm-standalone" 2>/dev/null; then
         echo "  ✓ vllm-standalone restarted on ${SECONDARY}"
     else
         _yellow "  WARNING: Could not restart vllm-standalone on ${SECONDARY}"
         _yellow "           Restart manually:"
-        _yellow "           ssh ${SECONDARY} sudo systemctl restart vllm-standalone"
+        _yellow "           ssh ${SECONDARY} sudo systemctl restart spark-vllm-standalone"
     fi
     echo ""
 
@@ -501,7 +637,7 @@ if [[ "$(spark_read_topology)" == "split" ]]; then
     echo ""
 
     echo "--- ${PRIMARY}: vllm-standalone ---"
-    sudo systemctl --no-pager status vllm-standalone 2>/dev/null \
+    sudo systemctl --no-pager status spark-vllm-standalone 2>/dev/null \
         | head -12 \
         | sed 's/^/  /' \
         || true
@@ -509,15 +645,15 @@ if [[ "$(spark_read_topology)" == "split" ]]; then
 
     echo "--- ${SECONDARY}: vllm-standalone ---"
     spark_ssh "$SECONDARY" \
-        "sudo systemctl --no-pager status vllm-standalone 2>/dev/null | head -12" \
+        "sudo systemctl --no-pager status spark-vllm-standalone 2>/dev/null | head -12" \
         2>/dev/null \
         | sed 's/^/  /' \
         || true
     echo ""
 
     echo "Monitor logs:"
-    echo "  journalctl -u vllm-standalone -f                      # ${PRIMARY}"
-    echo "  ssh ${SECONDARY} journalctl -u vllm-standalone -f     # ${SECONDARY}"
+    echo "  journalctl -u spark-vllm-standalone -f                      # ${PRIMARY}"
+    echo "  ssh ${SECONDARY} journalctl -u spark-vllm-standalone -f     # ${SECONDARY}"
     echo ""
     echo "Check health once ready:"
     echo "  spark-check"

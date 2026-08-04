@@ -280,7 +280,7 @@ spark-download --status [model] [--json] [--node HOSTNAME]
   Applies to: all modes and topologies.
   Run: spark-download --help
 
-spark-set-model <model> [--tp N] [--ctx N] [--mem N] [--served NAME] [--skip-preflight]
+spark-set-model <model> [--tp N] [--ctx N] [--mem N] [--served NAME] [--node HOST]
   Change the active model in model.env.
   Split mode: verifies ${SPARK_SECONDARY_HOST} model cache, syncs model.env, restarts both nodes.
   Ray/swarm: config-only update -- apply with: spark-stop && spark-serve
@@ -291,15 +291,17 @@ spark-set-model <model> [--tp N] [--ctx N] [--mem N] [--served NAME] [--skip-pre
   --skip-preflight  Skip model cache check on secondary node
   Applies to: all modes.
   Run: spark-set-model --help
+  Split node example: spark-set-model nvidia/Qwen3-14B-FP4 --node monad
+  Rollback: spark-set-model --rollback CHANGE_ID --node monad
 
-spark-serve [model]
+spark-serve [model] [--node HOST]
   Start inference services using the current mode and engine from config.
   Optional positional arg overrides MODEL_NAME for this invocation only.
   Dispatches to backends/{\$SPARK_MODE}/serve.sh.
   Applies to: all modes.
   Run: spark-serve --help
 
-spark-stop [--kill-only|--stack|--swarm]
+spark-stop [--kill-only|--stack|--swarm] [--node HOST]
   Stop the currently running inference services.
   swarm+trtllm: --stack also removes the Docker stack; --swarm also leaves Swarm.
   ray mode: stops Ray head/worker services and vLLM.
@@ -316,7 +318,7 @@ spark-status
   For a detailed health check with exit codes, use spark-check instead.
   Applies to: all modes.
 
-spark-check
+spark-check [--json] [--node HOST]
   Detailed health check: services, HTTP endpoints, GPU stats, active model.
   Color coded: green=OK, yellow=WARN, red=FAIL.
   Exit code: 0 if all checks pass, 1 if any FAIL detected.

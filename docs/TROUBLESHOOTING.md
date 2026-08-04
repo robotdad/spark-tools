@@ -29,6 +29,19 @@ Common causes:
 | `HarmonyError: invalid tiktoken vocab file`          | Missing `/etc/encodings/*.tiktoken` — see §5           |
 | `No available node types can fulfill resource request`| Ray cluster not fully assembled — check dyad (§3)     |
 | `Free memory ... less than desired GPU memory utilization` | Reduce `GPU_MEM_UTIL` in `model.env` or `node.env` |
+
+For a split node, do not edit environments or invoke systemd as a workaround:
+
+```bash
+spark-set-model nvidia/Qwen3-14B-FP4 --node monad --mem 0.75 --ctx 65536
+spark-check --node monad --json
+spark-stop --node monad
+spark-serve --node monad
+```
+
+Activation prints an exact rollback command. Node-local commands touch only the
+selected canonical `spark-vllm-standalone`; no-flag lifecycle commands retain
+their historical whole-topology behavior.
 | `Address already in use`                             | Port 6379 (Ray) or 8000 (vLLM) in use — free it      |
 
 Basic checks:

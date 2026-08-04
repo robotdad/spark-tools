@@ -33,6 +33,7 @@ RAY_HEAD_TPL = os.path.join(SYSTEMD_DIR, "spark-ray-head.service.template")
 RAY_VLLM_TPL = os.path.join(SYSTEMD_DIR, "spark-ray-vllm.service.template")
 RAY_WORKER_TPL = os.path.join(SYSTEMD_DIR, "spark-ray-worker.service.template")
 SWARM_STACK_TPL = os.path.join(SYSTEMD_DIR, "spark-swarm-stack.service.template")
+STANDALONE_TPL = os.path.join(SYSTEMD_DIR, "spark-vllm-standalone.service.template")
 
 ALL_TEMPLATES = [
     PROXY_TPL,
@@ -40,6 +41,7 @@ ALL_TEMPLATES = [
     RAY_VLLM_TPL,
     RAY_WORKER_TPL,
     SWARM_STACK_TPL,
+    STANDALONE_TPL,
 ]
 
 # Placeholder sets per template (used in dry-run substitution tests)
@@ -70,7 +72,29 @@ _PLACEHOLDERS: dict[str, dict[str, str]] = {
         "{{USERNAME}}": "testuser",
         "{{COMPOSE_FILE}}": "/home/testuser/spark-tools/trtllm/compose.yml",
     },
+    STANDALONE_TPL: {
+        "{{USERNAME}}": "testuser",
+        "{{PORT}}": "8000",
+    },
 }
+
+
+class TestStandaloneTemplate:
+    @pytest.fixture
+    def content(self):
+        return _read(STANDALONE_TPL)
+
+    def test_identity_and_environment_order(self, content):
+        assert "Description=Spark vLLM Standalone" in content
+        assert content.index("model.env") < content.index("node.env")
+
+    def test_cache_mount_and_profile_args(self, content):
+        assert ".cache/huggingface:/root/.cache/huggingface" in content
+        for value in (
+            "${VLLM_IMAGE}", "${VLLM_SERVE_CMD}", "$MODEL_NAME", "$TP_SIZE",
+            "$MAX_MODEL_LEN", "$GPU_MEM_UTIL", "$VLLM_EXTRA_ARGS",
+        ):
+            assert value in content
 
 
 def _read(path: str) -> str:

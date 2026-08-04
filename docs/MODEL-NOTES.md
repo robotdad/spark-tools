@@ -135,20 +135,21 @@ Omit `--block-size` and `--attention-backend` until you know they work.
 ## Multi-Model Split Topology
 
 The proxy (`vllm_proxy.py`) supports running **different models on different
-nodes** with model-aware routing. `spark-set-model` does NOT support this — it
-syncs the same model.env to both nodes.
+nodes** with model-aware routing. Use the public node-local control plane:
 
-To run different models:
+```bash
+spark-set-model google/gemma-4-26B-A4B-it --node monad
+spark-set-model Qwen/Qwen3.6-35B-A3B-FP8 --node dyad --served qwen36
+spark-check --node monad --json
+spark-check --json --node dyad
+```
 
-1. Edit `~/.config/spark-tools/model.env` on monad (MODEL_NAME=model-A)
-2. SSH to dyad, edit its `model.env` (MODEL_NAME=model-B)
-3. Edit `~/.config/spark-tools/node.env` on each node with model-specific
-   VLLM_EXTRA_ARGS (tool-call-parser, attention-backend, etc.)
-4. If models need different container images, edit
-   `/etc/systemd/system/spark-vllm-standalone.service` on each node
-   (`sudo` required, then `sudo systemctl daemon-reload`)
-5. Restart each node's service independently
-6. The proxy auto-discovers both models within 10 seconds
+Each command validates the target cache and model profile before mutation,
+writes only that node's complete durable/active environment, and restarts only
+`spark-vllm-standalone` there. It does not edit shared `model.env`, the other
+node, or the proxy. A backup and manifest are stored under
+`~/.config/spark-tools/node-changes/<change-id>/`; use the rollback command
+printed after activation. Commands without `--node` retain legacy behavior.
 
 Clients specify which model via `"model": "google/gemma-4-26B-A4B-it"` or
 `"model": "Qwen/Qwen3.6-35B-A3B-FP8"` in their request body. The proxy
@@ -189,10 +190,11 @@ Common failure signatures:
 | `vllm/vllm-openai:gemma4` | 0.19.1.dev6 | 5.6.0 | **Yes** (native) | Untested | Purpose-built for Gemma 4 |
 | `vllm/vllm-openai:latest` | nightly | latest | Likely | Likely | Untested on GB10 |
 
-## Node.env vs Node.env.monad
+## Durable and active node environments
 
-The systemd service loads `~/.config/spark-tools/node.env` — NOT
-`node.env.monad` or `node.env.dyad`. The named files are reference copies.
-When editing node overrides, edit `node.env` on each machine directly.
+`node.env.<configured-hostname>` is durable operator state.
+`node.env` is the atomically activated generic copy consumed by
+`spark-vllm-standalone`. Do not edit either manually; use
+`spark-set-model MODEL --node HOST` or `spark-set-model --rollback ID --node HOST`.
 
 Load order (last wins): `model.env` → `node.env`

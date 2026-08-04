@@ -394,6 +394,21 @@ spark-mode ray     # Ray cluster + vLLM (TP=2)
 spark-mode split   # Independent TP=1 per node (best latency)
 ```
 
+Once split is active, operate either configured node through public commands:
+
+```bash
+spark-set-model nvidia/Qwen3-14B-FP4 --node monad --dry-run
+spark-set-model nvidia/Qwen3-14B-FP4 --node monad
+spark-serve --node monad
+spark-check --json --node monad
+spark-stop --node monad
+```
+
+`spark-set-model --node` creates a backup/manifest and prints
+`spark-set-model --rollback CHANGE_ID --node HOST`. It never changes the proxy,
+shared `model.env`, or the non-target node. Without `--node`, all commands keep
+their legacy split/cluster behavior.
+
 ---
 
 ## Optional: Tailscale Remote Access

@@ -8,10 +8,11 @@ source "${SCRIPT_DIR}/../lib/spark-common.sh"
 
 if [[ "${1:-}" == "-h" ]]; then
     cat <<'SHORT'
-Usage: spark-serve [model]
+Usage: spark-serve [model] [--node HOST]
 Start serving a configured LLM model on the Spark cluster.
 
   [model]      Optional HuggingFace ID or local path (overrides model.env for this run)
+  --node HOST  Start only that configured split node's spark-vllm-standalone
 
 Loads cluster.env + model.env config, then launches the full inference stack
 across monad (head) and dyad (worker). Supports swarm and ray modes.
@@ -40,7 +41,11 @@ configured port. Model loading takes time after the process starts — use
 spark-check to poll readiness and confirm the endpoint is live.
 
 Usage:
-  spark-serve [model]
+  spark-serve [model] [--node HOST]
+
+  --node HOST  Split topology only. Checks training and node configuration on
+               HOST, then starts only spark-vllm-standalone there. It never
+               starts the proxy or the other node.
 
 Preconditions:
   - ~/.config/spark-tools/cluster.env exists  (run spark-init to create it)
@@ -135,6 +140,31 @@ EOF
 fi
 
 spark_load_config
+
+NODE=""
+_serve_args=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --node) shift; NODE="${1:-}"; [[ -n "$NODE" ]] || spark_die "--node requires HOST" ;;
+        *) _serve_args+=("$1") ;;
+    esac
+    shift
+done
+set -- "${_serve_args[@]}"
+
+if [[ -n "$NODE" ]]; then
+    spark_require_split_node "$NODE"
+    _node_env="${SPARK_CONFIG_DIR}/node.env.${NODE}"
+    spark_node_run "$NODE" "test -f '${_node_env}' || test -f '${SPARK_CONFIG_DIR}/node.env'" \
+        || spark_die "Node configuration not found on ${NODE}."
+    if spark_node_run "$NODE" \
+        "test -f /tmp/spark-train.pid && kill -0 \$(cat /tmp/spark-train.pid) 2>/dev/null"; then
+        spark_die "Training is running on ${NODE}; stop it before serving."
+    fi
+    spark_node_systemctl "$NODE" start
+    spark_info "Started spark-vllm-standalone on ${NODE} only."
+    exit 0
+fi
 
 # Block if training is running on either node
 if spark_training_running; then

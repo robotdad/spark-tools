@@ -15,7 +15,7 @@ source "${SCRIPT_DIR}/../lib/spark-common.sh"
 
 if [[ "${1:-}" == "-h" ]]; then
     cat <<'SHORT'
-Usage: spark-check [--json]
+Usage: spark-check [--json] [--node HOST]
 Mode-aware health check for the Spark cluster (split / ray / swarm).
 
 Checks systemd services, Docker orchestration, HTTP endpoints, GPU utilization,
@@ -24,6 +24,7 @@ and the active model — prints a color-coded summary, exits 0 (clear) or 1 (fai
   Green ✓  passed    Yellow ~  warning    Red ✗  failure
 
   --json             Machine-readable JSON output (for agents / automation)
+  --node HOST        Check only one configured split node
 
 Common usage:
   spark-check                           One-shot health check
@@ -56,12 +57,18 @@ balancer) not managed by spark-serve/spark-stop — it is checked here for
 completeness.
 
 Usage:
-  spark-check [--json]
+  spark-check [--json] [--node HOST]
 
 Options:
   --json    Emit a single JSON object to stdout instead of the human-readable
             report. Suppresses all color and decorative output. The exit code
             is still 0 (healthy) or 1 (failures detected).
+
+  --node HOST
+            Split topology only. Checks only HOST's spark-vllm-standalone
+            service state/result/restarts, direct health/models, GPU, training,
+            and effective node configuration. Proxy, OpenWebUI, and the other
+            node cannot fail this check. Options may appear in either order.
 
             JSON structure:
               healthy        bool     true when fail count is 0
@@ -176,12 +183,78 @@ fi
 
 # --- JSON output mode ---
 JSON_OUTPUT=false
-if [[ "${1:-}" == "--json" ]]; then
-    JSON_OUTPUT=true
+NODE=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --json) JSON_OUTPUT=true ;;
+        --node) shift; NODE="${1:-}"; [[ -n "$NODE" ]] || spark_die "--node requires HOST" ;;
+        *) spark_die "Unknown option: $1" ;;
+    esac
     shift
-fi
+done
 
 spark_load_config
+
+if [[ -n "$NODE" ]]; then
+    spark_require_split_node "$NODE"
+    _env_file="${SPARK_CONFIG_DIR}/node.env.${NODE}"
+    _env_cmd="f='${_env_file}'; test -f \"\$f\" || f='${SPARK_CONFIG_DIR}/node.env'; test -f \"\$f\" || exit 1; . \"\$f\"; printf 'MODEL_NAME=%s\\nSERVED_MODEL_NAME=%s\\n' \"\${MODEL_NAME:-}\" \"\${SERVED_MODEL_NAME:-}\""
+    _node_env="$(spark_node_run "$NODE" "$_env_cmd" 2>/dev/null)" \
+        || spark_die "Cannot read effective node configuration on ${NODE}."
+    _configured="${MODEL_NAME:-}"
+    _effective="$(printf '%s\n' "$_node_env" | sed -n 's/^MODEL_NAME=//p' | head -1)"
+    _effective="${_effective:-$_configured}"
+
+    _show="systemctl show spark-vllm-standalone --property=ActiveState,SubState,Result,ExecMainStatus,NRestarts --no-pager"
+    _service="$(spark_node_run "$NODE" "$_show" 2>/dev/null || true)"
+    _active="$(printf '%s\n' "$_service" | sed -n 's/^ActiveState=//p')"
+    _health="$(spark_node_run "$NODE" "curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://localhost:${SPARK_PORT:-8000}/health" 2>/dev/null || true)"
+    _models="$(spark_node_run "$NODE" "curl -s --max-time 5 http://localhost:${SPARK_PORT:-8000}/v1/models" 2>/dev/null || true)"
+    _live="$(printf '%s' "$_models" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('data',[{}])[0].get('id',''))" 2>/dev/null || true)"
+    _gpu="$(spark_node_run "$NODE" "nvidia-smi --query-gpu=index,name,memory.used,memory.total,utilization.gpu,temperature.gpu --format=csv,noheader,nounits" 2>/dev/null || true)"
+    if spark_node_run "$NODE" "test -f /tmp/spark-train.pid && kill -0 \$(cat /tmp/spark-train.pid) 2>/dev/null" >/dev/null 2>&1; then
+        _training=active
+    else
+        _training=inactive
+    fi
+    _healthy=false
+    [[ "$_active" == active && "$_health" == 200 ]] && _healthy=true
+
+    if [[ "$JSON_OUTPUT" == true ]]; then
+        TARGET="$NODE" CONFIGURED="$_configured" EFFECTIVE="$_effective" LIVE="$_live" \
+        SERVICE="$_service" GPU="$_gpu" TRAINING="$_training" HEALTH="$_health" \
+        HEALTHY="$_healthy" python3 -c '
+import json, os
+service = {}
+for line in os.environ["SERVICE"].splitlines():
+    if "=" in line:
+        key, value = line.split("=", 1)
+        service[key] = value
+print(json.dumps({
+    "healthy": os.environ["HEALTHY"] == "true",
+    "target": os.environ["TARGET"],
+    "configured_model": os.environ["CONFIGURED"],
+    "effective_model": os.environ["EFFECTIVE"],
+    "live_model": os.environ["LIVE"],
+    "service": service,
+    "health": os.environ["HEALTH"],
+    "gpu": os.environ["GPU"],
+    "training": os.environ["TRAINING"],
+}, indent=2))
+'
+    else
+        echo "Target: ${NODE}"
+        echo "Configured model: ${_configured:-?}"
+        echo "Effective model: ${_effective:-?}"
+        echo "Live model: ${_live:-?}"
+        printf '%s\n' "$_service"
+        echo "Health: ${_health:-no response}"
+        echo "GPU: ${_gpu:-unavailable}"
+        echo "Training: ${_training}"
+    fi
+    [[ "$_healthy" == true ]]
+    exit
+fi
 
 # Effective topology: split | cluster (from topology file, not SPARK_MODE)
 TOPOLOGY="$(spark_read_topology)"

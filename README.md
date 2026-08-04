@@ -109,3 +109,27 @@ For detailed documentation on each tool:
 
 - **TensorRT-LLM**: See [`trtllm/README.md`](trtllm/README.md)
 - **vLLM**: See [`vllm/README.md`](vllm/README.md)
+
+## Split node operations
+
+In split topology, `spark-tools` is the operator control plane for either
+configured hostname. The canonical service is `spark-vllm-standalone`.
+
+```bash
+spark-set-model nvidia/Qwen3-14B-FP4 --node monad --ctx 131072
+spark-set-model Qwen/Qwen3.6-35B-A3B-FP8 --node dyad --served qwen36
+spark-serve --node dyad
+spark-check --node dyad --json
+spark-stop --node monad
+```
+
+`spark-set-model --node` validates topology, profile, and the target cache
+before writing. It creates a sortable backup/manifest, atomically replaces the
+target's durable `node.env.<host>` and active `node.env`, and restarts only the
+target. Use the printed command to roll back:
+
+```bash
+spark-set-model --rollback 20260804T120000Z-dyad-1234 --node dyad
+```
+
+Commands without `--node` retain their existing whole-topology behavior.

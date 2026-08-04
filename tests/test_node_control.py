@@ -1,0 +1,220 @@
+"""Sandboxed black-box tests for split-topology node-local commands."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import textwrap
+
+import pytest
+
+from helpers import REPO_ROOT
+
+BIN = Path(REPO_ROOT) / "bin"
+
+
+@pytest.fixture
+def sandbox(tmp_path):
+    config = tmp_path / "config"
+    config.mkdir()
+    (config / "cluster.env").write_text(
+        "SPARK_MODE=ray\nSPARK_ENGINE=vllm\nSPARK_PRIMARY_HOST=alpha\n"
+        "SPARK_SECONDARY_HOST=beta\nSPARK_PORT=8000\n"
+    )
+    (config / "model.env").write_text("MODEL_NAME=shared/model\n")
+    (config / "topology").write_text("split\n")
+    complete = (
+        "MODEL_NAME=nvidia/Qwen3-14B-FP4\nVLLM_IMAGE=image\n"
+        "VLLM_SERVE_CMD=vllm\\ serve\nVLLM_EXTRA_ARGS=--trust-remote-code\n"
+        "TP_SIZE=1\nMAX_MODEL_LEN=4096\nGPU_MEM_UTIL=0.75\n"
+        "SERVED_MODEL_NAME=test\n"
+    )
+    (config / "node.env.alpha").write_text(complete)
+    (config / "node.env.beta").write_text(complete)
+    (config / "node.env").write_text(complete)
+    cache = tmp_path / "home/.cache/huggingface/hub/models--nvidia--Qwen3-14B-FP4/snapshots/x"
+    cache.mkdir(parents=True)
+    (cache / "weights.safetensors").write_text("x")
+    log = tmp_path / "commands.log"
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    fake = textwrap.dedent(
+        """\
+        #!/usr/bin/env bash
+        echo "$(basename "$0") $*" >> "$SPARK_TEST_LOG"
+        case "$(basename "$0")" in
+          hostname) echo alpha ;;
+          sudo) "$@"; exit $? ;;
+          systemctl)
+            [[ "$*" == *"is-active"* ]] && exit 0
+            [[ "$*" == *"show"* ]] && printf 'ActiveState=active\\nSubState=running\\nResult=success\\nExecMainStatus=0\\nNRestarts=0\\n'
+            [[ "$*" == *"restart"* && "${FAIL_RESTART:-0}" == 1 ]] && exit 1 ;;
+          ssh)
+            shift
+            [[ "$*" == *"spark-train.pid"* ]] && exit 1
+            [[ "$*" == *"MODEL_NAME=%s"* ]] && printf 'MODEL_NAME=nvidia/Qwen3-14B-FP4\nSERVED_MODEL_NAME=test\n'
+            [[ "$*" == *"is-active"* ]] && exit 0
+            [[ "$*" == *"systemctl show"* ]] && printf 'ActiveState=active\\nSubState=running\\nResult=success\\nExecMainStatus=0\\nNRestarts=0\\n'
+            [[ "$*" == *"/health"* ]] && printf 200
+            [[ "$*" == *"/v1/models"* ]] && printf '{"data":[{"id":"remote/live"}]}'
+            [[ "$*" == *"nvidia-smi"* ]] && printf '0, GPU, 1, 128, 2, 40\\n' ;;
+          curl) [[ "$*" == *"/v1/models"* ]] && printf '{"data":[{"id":"local/live"}]}' || printf 200 ;;
+          nvidia-smi) printf '0, GPU, 1, 128, 2, 40\\n' ;;
+        esac
+        exit 0
+        """
+    )
+    for name in ("ssh", "scp", "sudo", "systemctl", "curl", "hostname", "nvidia-smi"):
+        path = fake_bin / name
+        path.write_text(fake)
+        path.chmod(0o755)
+    env = os.environ | {
+        "SPARK_CONFIG_DIR": str(config),
+        "HOME": str(tmp_path / "home"),
+        "PATH": f"{fake_bin}:{os.environ['PATH']}",
+        "SPARK_TEST_LOG": str(log),
+    }
+    return config, env, log
+
+
+def invoke(sandbox, command, *args):
+    return subprocess.run(
+        [str(BIN / command), *args], text=True, capture_output=True, env=sandbox[1]
+    )
+
+
+def action_log(sandbox):
+    return sandbox[2].read_text() if sandbox[2].exists() else ""
+
+
+def test_set_model_is_profile_backed_targeted_and_preserves_shared_env(sandbox):
+    before = (sandbox[0] / "model.env").read_text()
+    result = invoke(
+        sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4", "--node", "beta",
+        "--tp", "1", "--ctx", "4096", "--mem", "0.75", "--served", "beta-model",
+    )
+    assert result.returncode == 0, result.stderr
+    assert (sandbox[0] / "model.env").read_text() == before
+    assert "VLLM_IMAGE" in result.stdout
+    assert "Rollback: spark-set-model --rollback " in result.stdout
+    assert " beta " in action_log(sandbox)
+    assert "spark-vllm-standalone" in action_log(sandbox)
+    assert "spark-proxy" not in action_log(sandbox)
+
+
+@pytest.mark.parametrize("target", ("alpha", "beta"))
+def test_set_model_dry_run_handles_both_targets_with_no_actions(sandbox, target):
+    result = invoke(
+        sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4",
+        "--node", target, "--dry-run",
+    )
+    assert result.returncode == 0, result.stderr
+    assert f"node.env.{target}" in result.stdout
+    assert "ssh " not in action_log(sandbox)
+    assert "systemctl " not in action_log(sandbox)
+    assert "scp " not in action_log(sandbox)
+
+
+def test_set_model_rejects_invalid_node_and_topology_before_actions(sandbox):
+    result = invoke(sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4", "--node", "bad")
+    assert result.returncode != 0
+    assert "ssh " not in action_log(sandbox)
+    assert "systemctl " not in action_log(sandbox)
+
+
+def test_local_change_can_rollback_and_restart_failure_restores_backup(sandbox):
+    original = (sandbox[0] / "node.env.alpha").read_text()
+    result = invoke(
+        sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4",
+        "--node", "alpha", "--ctx", "8192",
+    )
+    assert result.returncode == 0, result.stderr
+    change_id = result.stdout.split("spark-set-model --rollback ", 1)[1].split()[0]
+    result = invoke(
+        sandbox, "spark-set-model", "--rollback", change_id, "--node", "alpha"
+    )
+    assert result.returncode == 0, result.stderr
+    assert (sandbox[0] / "node.env.alpha").read_text() == original
+
+    sandbox[1]["FAIL_RESTART"] = "1"
+    result = invoke(
+        sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4",
+        "--node", "alpha", "--ctx", "16384",
+    )
+    assert result.returncode != 0
+    assert "backup restored" in result.stderr
+    assert (sandbox[0] / "node.env.alpha").read_text() == original
+
+
+def test_incomplete_local_cache_fails_before_target_mutation(sandbox):
+    before = (sandbox[0] / "node.env.alpha").read_text()
+    next((Path(sandbox[1]["HOME"]) / ".cache").rglob("*.safetensors")).unlink()
+    result = invoke(
+        sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4", "--node", "alpha"
+    )
+    assert result.returncode != 0
+    assert "incomplete" in result.stderr
+    assert (sandbox[0] / "node.env.alpha").read_text() == before
+    assert "systemctl restart" not in action_log(sandbox)
+
+
+def test_remote_change_is_atomic_and_remote_rollback_is_targeted(sandbox):
+    result = invoke(
+        sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4", "--node", "beta"
+    )
+    assert result.returncode == 0, result.stderr
+    logged = action_log(sandbox)
+    assert "scp " in logged
+    assert "node.env.beta.tmp" in logged
+    assert "mv " in logged
+    change_id = result.stdout.split("spark-set-model --rollback ", 1)[1].split()[0]
+    result = invoke(
+        sandbox, "spark-set-model", "--rollback", change_id, "--node", "beta"
+    )
+    assert result.returncode == 0, result.stderr
+    assert " beta " in action_log(sandbox)
+
+
+def test_no_node_split_stop_keeps_legacy_whole_topology_behavior(sandbox):
+    result = invoke(sandbox, "spark-stop")
+    assert result.returncode == 0, result.stderr
+    logged = action_log(sandbox)
+    assert "spark-proxy" in logged
+    assert " beta " in logged
+
+
+@pytest.mark.parametrize("command", ("spark-serve", "spark-stop"))
+def test_node_lifecycle_touches_only_target_standalone(sandbox, command):
+    result = invoke(sandbox, command, "--node", "beta")
+    assert result.returncode == 0, result.stderr
+    assert " beta " in action_log(sandbox)
+    assert "spark-vllm-standalone" in action_log(sandbox)
+    assert "spark-proxy" not in action_log(sandbox)
+
+
+@pytest.mark.parametrize("args", (("--node", "beta", "--json"), ("--json", "--node", "beta")))
+def test_node_check_json_is_target_only_and_accepts_option_order(sandbox, args):
+    result = invoke(sandbox, "spark-check", *args)
+    assert result.returncode == 0, result.stderr
+    report = json.loads(result.stdout)
+    assert report["target"] == "beta"
+    assert report["service"]["ActiveState"] == "active"
+    assert report["live_model"] == "remote/live"
+    assert "spark-proxy" not in action_log(sandbox)
+    assert " alpha " not in action_log(sandbox)
+
+
+def test_public_help_and_standalone_template_use_canonical_control_plane():
+    for command in ("spark-set-model", "spark-serve", "spark-stop", "spark-check"):
+        result = subprocess.run([str(BIN / command), "--help"], text=True, capture_output=True)
+        assert "--node HOST" in result.stdout
+        assert "spark-vllm-standalone" in result.stdout
+    template = (Path(REPO_ROOT) / "systemd/spark-vllm-standalone.service.template").read_text()
+    assert "node.env" in template
+    assert ".cache/huggingface" in template
+    set_model = (Path(REPO_ROOT) / "bin/spark-set-model").read_text()
+    implementation = set_model.split("spark_load_config", 1)[1]
+    assert "systemctl restart vllm-standalone" not in implementation
+    assert "systemctl status vllm-standalone" not in implementation

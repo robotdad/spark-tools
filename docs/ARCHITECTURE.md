@@ -322,6 +322,18 @@ Primary use is split mode tuning:
 - `GPU_MEM_UTIL=0.90`, `MAX_MODEL_LEN=262144`, `--max-num-seqs 32`
 - Higher context ceiling thanks to more VRAM headroom
 
+The named file is durable node state; `node.env` is the active generic copy on
+that host. In split topology, manage both through `spark-set-model --node`.
+Every node-local activation is a complete profile-backed environment containing
+`MODEL_NAME`, `VLLM_IMAGE`, `VLLM_SERVE_CMD`, `VLLM_EXTRA_ARGS`, `TP_SIZE`,
+`MAX_MODEL_LEN`, `GPU_MEM_UTIL`, and `SERVED_MODEL_NAME`. Compatibility fields
+remain in model profiles rather than generic node templates.
+
+Node-local commands resolve local versus SSH execution by comparing the target
+with `SPARK_PRIMARY_HOST` and `SPARK_SECONDARY_HOST`; no hostname is hardcoded.
+They affect only the selected `spark-vllm-standalone`. Proxy, OpenWebUI, and the
+other node remain unchanged. No-flag commands preserve whole-topology behavior.
+
 ---
 
 ## Systemd Service Layout

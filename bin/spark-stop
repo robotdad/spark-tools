@@ -8,13 +8,14 @@ source "${SCRIPT_DIR}/../lib/spark-common.sh"
 
 if [[ "${1:-}" == "-h" ]]; then
     cat <<'SHORT'
-Usage: spark-stop [--kill-only | --stack | --swarm]
+Usage: spark-stop [--kill-only | --stack | --swarm] [--node HOST]
 Stop all running inference services on the Spark cluster.
 
   (no flag)    Kill inference processes; keep Docker stack + Swarm intact (default)
   --kill-only  Same as no flag — fastest, this is what spark-reset uses
   --stack      Kill processes AND remove the Docker stack 'spark'
   --swarm      Full teardown — kill processes, remove stack, leave Swarm entirely
+  --node HOST  Stop only that configured split node's spark-vllm-standalone
 
 In ray mode no flags are accepted; all Ray and vLLM services are stopped uniformly.
 Safe to call on an idle or partially-failed cluster.
@@ -39,7 +40,10 @@ fast (kill processes only) to complete (leave the Swarm). In ray mode no
 flags are accepted; all Ray and vLLM services are stopped uniformly.
 
 Usage:
-  spark-stop [--kill-only | --stack | --swarm]
+  spark-stop [--kill-only | --stack | --swarm] [--node HOST]
+
+  --node HOST  Split topology only. Stops only spark-vllm-standalone on HOST;
+               proxy and non-target services are untouched.
 
 Preconditions:
   - ~/.config/spark-tools/cluster.env exists  (run spark-init to create it)
@@ -117,6 +121,25 @@ EOF
 fi
 
 spark_load_config
+
+NODE=""
+_stop_args=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --node) shift; NODE="${1:-}"; [[ -n "$NODE" ]] || spark_die "--node requires HOST" ;;
+        *) _stop_args+=("$1") ;;
+    esac
+    shift
+done
+set -- "${_stop_args[@]}"
+
+if [[ -n "$NODE" ]]; then
+    [[ $# -eq 0 ]] || spark_die "--node cannot be combined with cluster stop flags."
+    spark_require_split_node "$NODE"
+    spark_node_systemctl "$NODE" stop
+    spark_info "Stopped spark-vllm-standalone on ${NODE} only."
+    exit 0
+fi
 
 # Split topology manages standalone systemd units directly — no backend dispatch.
 if [[ "$(spark_read_topology)" == "split" ]]; then

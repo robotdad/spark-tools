@@ -567,6 +567,28 @@ except: print('(parse error)')
             _monad_cache="${_SPARK_HOME}/.cache/huggingface/hub/models--$(echo "${_monad_model}" | sed 's|/|--|g')"
             _dyad_cache="${_SPARK_HOME}/.cache/huggingface/hub/models--$(echo "${_dyad_model}" | sed 's|/|--|g')"
 
+            # Resolve complete profile-backed durable overrides for both
+            # configured nodes before any service/config mutation. Existing
+            # scalar tuning is retained; compatibility fields come from the
+            # selected model profile.
+            local _monad_node_env_file="${_SPARK_CFG}/node.env.${SPARK_PRIMARY_HOST}"
+            local _dyad_node_env_file="${_SPARK_CFG}/node.env.${_DYAD}"
+            local _monad_candidate _dyad_candidate
+            _monad_candidate="$(mktemp)"
+            _dyad_candidate="$(mktemp)"
+            _render_split_candidate() {
+                local source_file="$1" model="$2" output="$3"
+                local TP_SIZE="" MAX_MODEL_LEN="" GPU_MEM_UTIL="" SERVED_MODEL_NAME=""
+                if [[ -f "$source_file" ]]; then
+                    # shellcheck source=/dev/null
+                    source "$source_file"
+                fi
+                spark_render_node_env "$model" "$output" \
+                    "$TP_SIZE" "$MAX_MODEL_LEN" "$GPU_MEM_UTIL" "$SERVED_MODEL_NAME"
+            }
+            _render_split_candidate "$_monad_node_env_file" "$_monad_model" "$_monad_candidate"
+            _render_split_candidate "$_dyad_node_env_file" "$_dyad_model" "$_dyad_candidate"
+
             _HEAD_IP="$(_detect_head_ip)"
 
             echo "Switching to SPLIT mode (two independent vLLM instances, TP=1 per node)..."
@@ -588,7 +610,7 @@ except: print('(parse error)')
             local _preflight_ok=true
 
             # Check monad's model cache (local)
-            if [[ ! -d "${_monad_cache}" ]]; then
+            if ! spark_node_cache_complete "$SPARK_PRIMARY_HOST" "$_monad_model"; then
                 echo ""
                 spark_error "Model cache not found on monad at:"
                 echo "  ${_monad_cache}"
@@ -602,7 +624,7 @@ except: print('(parse error)')
             fi
 
             # Check dyad's model cache (remote — use dyad's model, not monad's)
-            if ! _ssh_dyad "test -d '${_dyad_cache}'" 2>/dev/null; then
+            if ! spark_node_cache_complete "$_DYAD" "$_dyad_model"; then
                 echo ""
                 spark_error "Model cache not found on dyad at:"
                 echo "  ${_dyad_cache}"
@@ -616,8 +638,12 @@ except: print('(parse error)')
             fi
 
             if [[ "${_preflight_ok}" != true ]]; then
+                rm -f "$_monad_candidate" "$_dyad_candidate"
                 exit 1
             fi
+
+            mv "$_monad_candidate" "$_monad_node_env_file"
+            mv "$_dyad_candidate" "$_dyad_node_env_file"
 
             # ── [3/12] Stop cluster services on monad ────────────────────────
             echo "[3/12] Stopping cluster services on monad..."
@@ -651,7 +677,7 @@ except: print('(parse error)')
 
             # ── [7/12] Install node.env on monad ─────────────────────────────
             echo "[7/12] Installing node.env on monad..."
-            local monad_node_env="${_SPARK_CFG}/node.env.${SPARK_PRIMARY_HOST:-monad}"
+            local monad_node_env="${_SPARK_CFG}/node.env.${SPARK_PRIMARY_HOST}"
             if [[ ! -f "${monad_node_env}" ]]; then
                 # Auto-install from example if available
                 local _example="${SPARK_TOOLS_DIR}/config/node.env.${SPARK_PRIMARY_HOST:-monad}.example"
