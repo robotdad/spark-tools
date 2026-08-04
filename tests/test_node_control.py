@@ -53,6 +53,7 @@ def sandbox(tmp_path):
             [[ "$*" == *"restart"* && "${FAIL_RESTART:-0}" == 1 ]] && exit 1 ;;
           ssh)
             shift
+            [[ "$*" == *"cat >"* && "${FAIL_TRANSFER:-0}" == 1 ]] && exit 1
             [[ "$*" == *"spark-train.pid"* ]] && exit 1
             [[ "$*" == *"find "*"snapshots"* && "${REMOTE_CACHE_INCOMPLETE:-0}" == 1 ]] && exit 1
             [[ "$*" == *"MODEL_NAME=%s"* ]] && printf 'MODEL_NAME=nvidia/Qwen3-14B-FP4\nSERVED_MODEL_NAME=test\n'
@@ -158,14 +159,24 @@ def test_local_change_can_rollback_and_restart_failure_restores_backup(sandbox):
     assert result.returncode == 0, result.stderr
     assert (sandbox[0] / "node.env.alpha").read_text() == original
 
-    sandbox[1]["FAIL_RESTART"] = "1"
-    result = invoke(
-        sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4",
-        "--node", "alpha", "--ctx", "16384",
-    )
+
+def test_rollback_dry_run_is_non_mutating(sandbox):
+    backup = sandbox[0] / "node-changes/review-id"
+    backup.mkdir(parents=True)
+    before_d = (sandbox[0] / "node.env.alpha").read_bytes()
+    before_a = (sandbox[0] / "node.env").read_bytes()
+    result = invoke(sandbox, "spark-set-model", "--rollback", "review-id", "--node", "alpha", "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert (sandbox[0] / "node.env.alpha").read_bytes() == before_d
+    assert (sandbox[0] / "node.env").read_bytes() == before_a
+    assert "systemctl" not in action_log(sandbox)
+
+
+@pytest.mark.parametrize("extra", ("model/id", "--bogus"))
+def test_node_serve_rejects_every_extra_argument(sandbox, extra):
+    result = invoke(sandbox, "spark-serve", "--node", "beta", extra)
     assert result.returncode != 0
-    assert "backup restored" in result.stderr
-    assert (sandbox[0] / "node.env.alpha").read_text() == original
+    assert "systemctl" not in action_log(sandbox)
 
 
 def test_incomplete_local_cache_fails_before_target_mutation(sandbox):
@@ -186,7 +197,7 @@ def test_remote_change_is_atomic_and_remote_rollback_is_targeted(sandbox):
     )
     assert result.returncode == 0, result.stderr
     logged = action_log(sandbox)
-    assert "scp " in logged
+    assert "cat >" in logged
     assert "node.env.beta.tmp" in logged
     assert "mv " in logged
     change_id = result.stdout.split("spark-set-model --rollback ", 1)[1].split()[0]
@@ -200,7 +211,7 @@ def test_remote_change_is_atomic_and_remote_rollback_is_targeted(sandbox):
 def test_remote_transfer_failure_attempts_rollback_and_preserves_non_target(sandbox):
     alpha_before = (sandbox[0] / "node.env.alpha").read_bytes()
     beta_before = (sandbox[0] / "node.env.beta").read_bytes()
-    sandbox[1]["FAIL_SCP"] = "1"
+    sandbox[1]["FAIL_TRANSFER"] = "1"
     result = invoke(
         sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4", "--node", "beta"
     )

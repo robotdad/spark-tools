@@ -306,6 +306,14 @@ if test -f \"\$d/node.env\"; then cp \"\$d/node.env\" '${_active}.tmp' && mv '${
 
     if [[ -n "$ROLLBACK" ]]; then
         [[ -z "$NEW_MODEL" ]] || spark_die "MODEL cannot be combined with --rollback."
+        if [[ "$DRY_RUN" == true ]]; then
+            spark_node_run "$NODE" "test -d '${_changes}/${ROLLBACK}'" \
+                || spark_die "Rollback '$ROLLBACK' was not found on ${NODE}."
+            echo "[dry-run] Validate backup ${_changes}/${ROLLBACK} on ${NODE}"
+            echo "[dry-run] Atomically restore ${_durable} and ${_active}"
+            echo "[dry-run] Restart spark-vllm-standalone on ${NODE}"
+            exit 0
+        fi
         _restore_node_change "$ROLLBACK" \
             || spark_die "Rollback '$ROLLBACK' was not found on ${NODE}."
         spark_node_systemctl "$NODE" restart \
@@ -358,16 +366,18 @@ test ! -f '${_active}' || cp '${_active}' '${_backup}/node.env'"
             spark_die "Activation failed; backup restored on ${NODE}."
         fi
     else
-        if ! scp -o ConnectTimeout=5 -o StrictHostKeyChecking=no \
-            "$_candidate" "${NODE}:${_durable}.tmp" ||
-           ! scp -o ConnectTimeout=5 -o StrictHostKeyChecking=no \
-            "$_manifest" "${NODE}:${_backup}/manifest.tmp"; then
+        _cleanup_remote_staging() {
+            spark_node_run "$NODE" "rm -f '${_durable}.tmp' '${_active}.tmp' '${_backup}/manifest.tmp'" >/dev/null 2>&1 || true
+        }
+        if ! spark_ssh "$NODE" "cat > '${_durable}.tmp'" < "$_candidate" ||
+           ! spark_ssh "$NODE" "cat > '${_backup}/manifest.tmp'" < "$_manifest"; then
+            _cleanup_remote_staging
             _restore_node_change "$CHANGE_ID" || true
             spark_die "Transfer failed; backup restored on ${NODE}."
         fi
         spark_node_run "$NODE" \
             "set -e; mv '${_durable}.tmp' '${_durable}'; cp '${_durable}' '${_active}.tmp'; mv '${_active}.tmp' '${_active}'; mv '${_backup}/manifest.tmp' '${_backup}/manifest'" \
-            || { _restore_node_change "$CHANGE_ID" || true; spark_die "Activation failed; backup restored on ${NODE}."; }
+            || { _cleanup_remote_staging; _restore_node_change "$CHANGE_ID" || true; spark_die "Activation failed; backup restored on ${NODE}."; }
     fi
 
     if ! spark_node_systemctl "$NODE" restart; then

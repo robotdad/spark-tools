@@ -146,6 +146,7 @@ _serve_args=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --node) shift; NODE="${1:-}"; [[ -n "$NODE" ]] || spark_die "--node requires HOST" ;;
+        --*) spark_die "Unknown option: $1" ;;
         *) _serve_args+=("$1") ;;
     esac
     shift
@@ -153,6 +154,7 @@ done
 set -- "${_serve_args[@]}"
 
 if [[ -n "$NODE" ]]; then
+    [[ $# -eq 0 ]] || spark_die "--node does not accept a positional model."
     spark_require_split_node "$NODE"
     _node_env="${SPARK_CONFIG_DIR}/node.env.${NODE}"
     spark_node_run "$NODE" "test -f '${_node_env}' || test -f '${SPARK_CONFIG_DIR}/node.env'" \
