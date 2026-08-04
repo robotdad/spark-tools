@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
+import shlex
 import subprocess
 import textwrap
+from pathlib import Path
 
 import pytest
-
 from helpers import REPO_ROOT
 
 BIN = Path(REPO_ROOT) / "bin"
@@ -34,7 +34,10 @@ def sandbox(tmp_path):
     (config / "node.env.alpha").write_text(complete)
     (config / "node.env.beta").write_text(complete)
     (config / "node.env").write_text(complete)
-    cache = tmp_path / "home/.cache/huggingface/hub/models--nvidia--Qwen3-14B-FP4/snapshots/x"
+    cache = (
+        tmp_path
+        / "home/.cache/huggingface/hub/models--nvidia--Qwen3-14B-FP4/snapshots/x"
+    )
     cache.mkdir(parents=True)
     (cache / "weights.safetensors").write_text("x")
     log = tmp_path / "commands.log"
@@ -84,7 +87,11 @@ def sandbox(tmp_path):
 
 def invoke(sandbox, command, *args):
     return subprocess.run(
-        [str(BIN / command), *args], text=True, capture_output=True, env=sandbox[1]
+        [str(BIN / command), *args],
+        text=True,
+        capture_output=True,
+        check=False,
+        env=sandbox[1],
     )
 
 
@@ -95,8 +102,19 @@ def action_log(sandbox):
 def test_set_model_is_profile_backed_targeted_and_preserves_shared_env(sandbox):
     before = (sandbox[0] / "model.env").read_text()
     result = invoke(
-        sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4", "--node", "beta",
-        "--tp", "1", "--ctx", "4096", "--mem", "0.75", "--served", "beta-model",
+        sandbox,
+        "spark-set-model",
+        "nvidia/Qwen3-14B-FP4",
+        "--node",
+        "beta",
+        "--tp",
+        "1",
+        "--ctx",
+        "4096",
+        "--mem",
+        "0.75",
+        "--served",
+        "beta-model",
     )
     assert result.returncode == 0, result.stderr
     assert (sandbox[0] / "model.env").read_text() == before
@@ -110,8 +128,12 @@ def test_set_model_is_profile_backed_targeted_and_preserves_shared_env(sandbox):
 @pytest.mark.parametrize("target", ("alpha", "beta"))
 def test_set_model_dry_run_handles_both_targets_with_no_actions(sandbox, target):
     result = invoke(
-        sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4",
-        "--node", target, "--dry-run",
+        sandbox,
+        "spark-set-model",
+        "nvidia/Qwen3-14B-FP4",
+        "--node",
+        target,
+        "--dry-run",
     )
     assert result.returncode == 0, result.stderr
     assert f"node.env.{target}" in result.stdout
@@ -120,13 +142,46 @@ def test_set_model_dry_run_handles_both_targets_with_no_actions(sandbox, target)
     assert "scp " not in action_log(sandbox)
 
 
+def test_set_model_renders_complete_conservative_gemma_profile(sandbox):
+    result = invoke(
+        sandbox,
+        "spark-set-model",
+        "google/gemma-4-26B-A4B-it",
+        "--node",
+        "alpha",
+        "--dry-run",
+    )
+    assert result.returncode == 0, result.stderr
+    rendered = result.stdout
+    assert "VLLM_IMAGE=vllm/vllm-openai:gemma4" in rendered
+    assert "VLLM_SERVE_CMD=''" in rendered
+    assert "TP_SIZE=1" in rendered
+    assert "GPU_MEM_UTIL=0.70" in rendered
+    assert "MAX_MODEL_LEN=65536" in rendered
+    rendered_env = {
+        assignment.split("=", 1)[0]: assignment.split("=", 1)[1]
+        for line in rendered.splitlines()
+        if "=" in line
+        for assignment in shlex.split(line)
+    }
+    extra_args = rendered_env["VLLM_EXTRA_ARGS"]
+    assert "--tool-call-parser gemma4" in extra_args
+    assert "--max-num-batched-tokens 4096" in extra_args
+    assert "--max-num-seqs 16" in extra_args
+    assert "--attention-backend" not in extra_args
+    assert "--block-size" not in extra_args
+    assert "systemctl " not in action_log(sandbox)
+
+
 def test_set_model_rejects_invalid_node_and_topology_before_actions(sandbox):
     result = invoke(sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4", "--node", "bad")
     assert result.returncode != 0
     assert "ssh " not in action_log(sandbox)
     assert "systemctl " not in action_log(sandbox)
     (sandbox[0] / "topology").write_text("cluster\n")
-    result = invoke(sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4", "--node", "alpha")
+    result = invoke(
+        sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4", "--node", "alpha"
+    )
     assert result.returncode != 0
     assert "split topology" in result.stderr
 
@@ -148,8 +203,13 @@ def test_set_model_rejects_missing_profile_and_remote_incomplete_cache(sandbox):
 def test_local_change_can_rollback(sandbox):
     original = (sandbox[0] / "node.env.alpha").read_text()
     result = invoke(
-        sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4",
-        "--node", "alpha", "--ctx", "8192",
+        sandbox,
+        "spark-set-model",
+        "nvidia/Qwen3-14B-FP4",
+        "--node",
+        "alpha",
+        "--ctx",
+        "8192",
     )
     assert result.returncode == 0, result.stderr
     change_id = result.stdout.split("spark-set-model --rollback ", 1)[1].split()[0]
@@ -168,8 +228,13 @@ def test_local_restart_failure_restores_generated_backup(sandbox):
     sandbox[1]["FAIL_RESTART"] = "1"
 
     result = invoke(
-        sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4",
-        "--node", "alpha", "--ctx", "8192",
+        sandbox,
+        "spark-set-model",
+        "nvidia/Qwen3-14B-FP4",
+        "--node",
+        "alpha",
+        "--ctx",
+        "8192",
     )
 
     assert result.returncode != 0
@@ -184,7 +249,15 @@ def test_rollback_dry_run_is_non_mutating(sandbox):
     backup.mkdir(parents=True)
     before_d = (sandbox[0] / "node.env.alpha").read_bytes()
     before_a = (sandbox[0] / "node.env").read_bytes()
-    result = invoke(sandbox, "spark-set-model", "--rollback", change_id, "--node", "alpha", "--dry-run")
+    result = invoke(
+        sandbox,
+        "spark-set-model",
+        "--rollback",
+        change_id,
+        "--node",
+        "alpha",
+        "--dry-run",
+    )
     assert result.returncode == 0, result.stderr
     assert (sandbox[0] / "node.env.alpha").read_bytes() == before_d
     assert (sandbox[0] / "node.env").read_bytes() == before_a
@@ -192,11 +265,15 @@ def test_rollback_dry_run_is_non_mutating(sandbox):
 
 
 @pytest.mark.parametrize("node", ("alpha", "beta"))
-@pytest.mark.parametrize("bad_id", ("review'id;touch /tmp/pwned", "x$(touch /tmp/pwned)", "../review-id"))
+@pytest.mark.parametrize(
+    "bad_id", ("review'id;touch /tmp/pwned", "x$(touch /tmp/pwned)", "../review-id")
+)
 def test_rollback_rejects_metacharacters_before_any_action(sandbox, node, bad_id):
     before_d = (sandbox[0] / f"node.env.{node}").read_bytes()
     before_a = (sandbox[0] / "node.env").read_bytes()
-    result = invoke(sandbox, "spark-set-model", "--rollback", bad_id, "--node", node, "--dry-run")
+    result = invoke(
+        sandbox, "spark-set-model", "--rollback", bad_id, "--node", node, "--dry-run"
+    )
     assert result.returncode != 0
     assert "Invalid rollback change ID" in result.stderr
     assert (sandbox[0] / f"node.env.{node}").read_bytes() == before_d
@@ -265,9 +342,7 @@ def test_no_node_split_stop_keeps_legacy_whole_topology_behavior(sandbox):
 
 
 def test_legacy_set_model_and_serve_still_use_whole_topology(sandbox):
-    result = invoke(
-        sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4", "--dry-run"
-    )
+    result = invoke(sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4", "--dry-run")
     assert result.returncode == 0, result.stderr
     assert "[4/4]" in result.stdout and "beta" in result.stdout
     result = invoke(sandbox, "spark-serve")
@@ -286,7 +361,9 @@ def test_node_lifecycle_touches_only_target_standalone(sandbox, command):
     assert "spark-proxy" not in action_log(sandbox)
 
 
-@pytest.mark.parametrize("args", (("--node", "beta", "--json"), ("--json", "--node", "beta")))
+@pytest.mark.parametrize(
+    "args", (("--node", "beta", "--json"), ("--json", "--node", "beta"))
+)
 def test_node_check_json_is_target_only_and_accepts_option_order(sandbox, args):
     result = invoke(sandbox, "spark-check", *args)
     assert result.returncode == 0, result.stderr
@@ -301,12 +378,12 @@ def test_node_check_json_is_target_only_and_accepts_option_order(sandbox, args):
 @pytest.mark.parametrize(
     ("field", "value"),
     (
-            ("SERVICE_ACTIVE", "inactive"),
+        ("SERVICE_ACTIVE", "inactive"),
         ("SERVICE_RESULT", "exit-code"),
         ("SERVICE_STATUS", "1"),
         ("SERVICE_SUB", "failed"),
         ("SERVICE_RESTARTS", "1"),
-            ("HEALTH_CODE", "500"),
+        ("HEALTH_CODE", "500"),
     ),
 )
 def test_node_check_requires_clean_service_state(sandbox, field, value):
@@ -321,7 +398,7 @@ def test_help_foregrounds_node_local_and_docs_have_no_manual_split_workaround(sa
     help_text = invoke(sandbox, "spark-help", "-h").stdout
     assert "spark-set-model ID --node HOST" in help_text
     docs = (Path(REPO_ROOT) / "docs/TROUBLESHOOTING.md").read_text()
-    split_fix = docs[docs.index("- **Split mode:**"):docs.index("Check current GPU")]
+    split_fix = docs[docs.index("- **Split mode:**") : docs.index("Check current GPU")]
     assert "spark-set-model" in split_fix
     assert "systemctl" not in split_fix
 
@@ -333,7 +410,9 @@ def test_public_docs_and_help_have_no_manual_standalone_operator_commands():
         *(Path(REPO_ROOT) / "docs").glob("*.md"),
         Path(REPO_ROOT) / "bin/spark-help",
     ]
-    public = "\n".join(path.read_text() for path in paths if "macos-extension" not in path.name)
+    public = "\n".join(
+        path.read_text() for path in paths if "macos-extension" not in path.name
+    )
     prohibited = (
         "sudo systemctl restart spark-vllm-standalone",
         "systemctl status spark-vllm-standalone",
@@ -345,10 +424,17 @@ def test_public_docs_and_help_have_no_manual_standalone_operator_commands():
 
 def test_public_help_and_standalone_template_use_canonical_control_plane():
     for command in ("spark-set-model", "spark-serve", "spark-stop", "spark-check"):
-        result = subprocess.run([str(BIN / command), "--help"], text=True, capture_output=True)
+        result = subprocess.run(
+            [str(BIN / command), "--help"],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
         assert "--node HOST" in result.stdout
         assert "spark-vllm-standalone" in result.stdout
-    template = (Path(REPO_ROOT) / "systemd/spark-vllm-standalone.service.template").read_text()
+    template = (
+        Path(REPO_ROOT) / "systemd/spark-vllm-standalone.service.template"
+    ).read_text()
     assert "node.env" in template
     assert ".cache/huggingface" in template
     set_model = (Path(REPO_ROOT) / "bin/spark-set-model").read_text()

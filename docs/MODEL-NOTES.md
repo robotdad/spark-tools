@@ -53,14 +53,26 @@ When switching between NGC and Docker Hub images, the systemd service file
 | **attention-backend** | *omit* (auto-select) | `--attention-backend flashinfer` crashes: `head_size not supported`. vLLM auto-selects `TRITON_ATTN` which works. |
 | **block-size** | *omit* | `--block-size 128` crashes with Mamba cache alignment errors on hybrid architectures. |
 | **max-num-batched-tokens** | 4096 | Default 2048 is too small for MoE prefill. |
+| **max-num-seqs** | 16 | Initial interactive cap. It limits concurrent KV-cache demand while monad also runs the OS and interactive workloads. |
+| **GPU memory utilization** | 0.70 | Conservative initial monad allocation, preserving headroom during the attended first start. |
+| **MAX_MODEL_LEN** | 65536 | Initial 64K cap. Raise only after measuring stable memory headroom under real use. |
 | **kv-cache-dtype** | fp8 | Works. Warning about uncalibrated scales is cosmetic. |
 | **Weight format** | BF16 (49 GB) | No working NVFP4 MoE variant as of April 2026 (vLLM issue #39000). |
 | **Load time** | ~7 min | 49 GB BF16 on GB10 unified memory. |
 | **Capabilities** | Multimodal (text + image), 256K native ctx | Vision via `--mm-processor-kwargs '{"max_soft_tokens": 560}'` for OCR quality. |
 
-Working node.env:
+The profile renders this complete node-local environment for the conservative initial deployment:
 ```
-VLLM_EXTRA_ARGS="--enable-prefix-caching --kv-cache-dtype fp8 --enable-auto-tool-choice --tool-call-parser gemma4 --max-num-batched-tokens 4096 --max-num-seqs 64 --trust-remote-code"
+TP_SIZE=1
+GPU_MEM_UTIL=0.70
+MAX_MODEL_LEN=65536
+VLLM_EXTRA_ARGS="--enable-prefix-caching --kv-cache-dtype fp8 --enable-auto-tool-choice --tool-call-parser gemma4 --max-num-batched-tokens 4096 --max-num-seqs 16 --trust-remote-code"
+```
+
+Start it through the public control plane, not by editing node environments or
+restarting systemd directly:
+```
+spark-set-model google/gemma-4-26B-A4B-it --node monad
 ```
 
 ### Qwen/Qwen3.6-35B-A3B-FP8 (Qwen 3.6 MoE)

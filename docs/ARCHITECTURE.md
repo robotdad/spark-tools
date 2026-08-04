@@ -314,9 +314,15 @@ Controls what model runs and how it's configured:
 Loaded after `model.env` on each node. Any key here overrides the shared value.
 Primary use is split mode tuning:
 
-**`node.env.monad`** (moderate profile — monad hosts other services too):
-- `GPU_MEM_UTIL=0.80`, `MAX_MODEL_LEN=131072`, `--max-num-seqs 64`
-- No `--enforce-eager` (TP=1 doesn't need it)
+**`node.env.monad`** is a generic fallback resource template. It defines only
+TP=1 and a moderate resource envelope; it contains no image, parser, attention,
+block-size, or `VLLM_EXTRA_ARGS` policy.
+
+For Gemma 4, `spark-set-model google/gemma-4-26B-A4B-it --node monad` renders a
+complete profile-backed environment with `GPU_MEM_UTIL=0.70`,
+`MAX_MODEL_LEN=65536`, and `--max-num-seqs 16`. These are an initial 64K,
+interactive profile that retains headroom for monad's OS and concurrent
+interactive workloads. Increase them only after measuring stable headroom.
 
 **`node.env.dyad`** (aggressive profile — dyad is dedicated compute):
 - `GPU_MEM_UTIL=0.90`, `MAX_MODEL_LEN=262144`, `--max-num-seqs 32`
