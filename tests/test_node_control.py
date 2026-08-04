@@ -65,7 +65,11 @@ def sandbox(tmp_path):
         echo "$(basename "$0") $*" >> "$SPARK_TEST_LOG"
         case "$(basename "$0")" in
           hostname) echo alpha ;;
-          sudo) "$@"; exit $? ;;
+          sudo)
+            [[ "$1" == "-u" ]] && shift 2
+            "$@"
+            exit $?
+            ;;
           systemctl)
             [[ "$*" == *"is-active"* ]] && exit 0
             [[ "$*" == *"show"* ]] && printf 'ActiveState=%s\\nSubState=%s\\nResult=%s\\nExecMainStatus=%s\\nNRestarts=%s\\n' "${SERVICE_ACTIVE:-active}" "${SERVICE_SUB:-running}" "${SERVICE_RESULT:-success}" "${SERVICE_STATUS:-0}" "${SERVICE_RESTARTS:-0}"
@@ -194,6 +198,80 @@ def test_set_model_dry_run_handles_both_targets_with_no_actions(sandbox, target)
     assert "scp " not in action_log(sandbox)
     assert "cat >" not in action_log(sandbox)
     assert not (sandbox[0] / "node-changes").exists()
+
+
+@pytest.mark.parametrize("sudo_user", (None, "operator"))
+def test_remote_dry_run_uses_readonly_nonpersisting_ssh(sandbox, sudo_user):
+    home = Path(sandbox[1]["HOME"])
+    known_hosts = home / ".ssh/known_hosts"
+    known_hosts.parent.mkdir()
+    known_hosts.write_bytes(b"existing-host-key\n")
+    known_hosts_before = known_hosts.read_bytes()
+    config_before = {
+        path.name: path.read_bytes()
+        for path in (
+            sandbox[0] / "node.env.alpha",
+            sandbox[0] / "node.env.beta",
+            sandbox[0] / "node.env",
+        )
+    }
+    env = sandbox[1].copy()
+    if sudo_user is None:
+        env.pop("SUDO_USER", None)
+    else:
+        env["SUDO_USER"] = sudo_user
+    isolated = sandbox[0], env, sandbox[2]
+
+    result = invoke(
+        isolated,
+        "spark-set-model",
+        "nvidia/Qwen3-14B-FP4",
+        "--node",
+        "beta",
+        "--dry-run",
+    )
+
+    assert result.returncode == 0, result.stderr
+    actions = action_log(isolated)
+    ssh_actions = [line for line in actions.splitlines() if line.startswith("ssh ")]
+    assert len(ssh_actions) == 1
+    ssh_action = ssh_actions[0]
+    assert "-o ConnectTimeout=5" in ssh_action
+    assert "-o BatchMode=yes" in ssh_action
+    assert "-o StrictHostKeyChecking=no" in ssh_action
+    assert "-o UserKnownHostsFile=/dev/null" in ssh_action
+    if sudo_user is None:
+        assert not any(line.startswith("sudo ") for line in actions.splitlines())
+    else:
+        assert f"sudo -u {sudo_user} ssh " in actions
+    assert known_hosts.read_bytes() == known_hosts_before
+    assert {
+        path.name: path.read_bytes()
+        for path in (
+            sandbox[0] / "node.env.alpha",
+            sandbox[0] / "node.env.beta",
+            sandbox[0] / "node.env",
+        )
+    } == config_before
+    assert not (sandbox[0] / "node-changes").exists()
+    assert "cat >" not in actions
+    assert "systemctl" not in actions
+
+
+def test_remote_real_activation_keeps_normal_ssh_path(sandbox):
+    result = invoke(
+        sandbox,
+        "spark-set-model",
+        "nvidia/Qwen3-14B-FP4",
+        "--node",
+        "beta",
+    )
+
+    assert result.returncode == 0, result.stderr
+    actions = action_log(sandbox)
+    assert "UserKnownHostsFile=/dev/null" not in actions
+    assert "BatchMode=yes" not in actions
+    assert "spark-vllm-standalone" in actions
 
 
 def test_set_model_renders_complete_conservative_gemma_profile(sandbox):

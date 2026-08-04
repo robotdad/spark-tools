@@ -342,7 +342,9 @@ if test -f \"\$d/node.env\"; then cp \"\$d/node.env\" '${_active}.tmp' && mv '${
     spark_render_node_env "$NEW_MODEL" "$_candidate" \
         "$NEW_TP" "$NEW_CTX" "$NEW_MEM" "$NEW_SERVED"
 
-    spark_node_cache_complete "$NODE" "$NEW_MODEL" \
+    _cache_mode="normal"
+    [[ "$DRY_RUN" == true ]] && _cache_mode="dry-run-readonly"
+    spark_node_cache_complete "$NODE" "$NEW_MODEL" "$_cache_mode" \
         || spark_die "Model cache is missing or incomplete on ${NODE}: ${NEW_MODEL}"
 
     if [[ "$DRY_RUN" == true ]]; then

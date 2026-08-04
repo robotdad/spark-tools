@@ -300,7 +300,7 @@ spark_install_node_env_pair() {
 # caches use blob symlinks, and accepting direct files would bypass this
 # cache-boundary check.
 spark_node_cache_complete() {
-    local host="$1" model="$2"
+    local host="$1" model="$2" remote_mode="${3:-normal}"
     local hub="${HF_HOME:-${HOME}/.cache/huggingface}/hub"
     local cache="${hub}/models--${model//\//--}"
     local script check
@@ -323,7 +323,15 @@ done
 EOF
 )"
     printf -v check 'bash -c %q _ %q' "$script" "$cache"
-    spark_node_run "$host" "$check"
+    if [[ "$remote_mode" == "dry-run-readonly" ]]; then
+        if spark_node_is_local "$host"; then
+            bash -c "$check"
+        else
+            spark_ssh_dry_run_readonly "$host" "$check"
+        fi
+    else
+        spark_node_run "$host" "$check"
+    fi
 }
 
 # Render the eight fields consumed by spark-vllm-standalone.  Profiles own
@@ -473,6 +481,26 @@ spark_ssh() {
         sudo -u "$SUDO_USER" ssh -o ConnectTimeout=5 -o StrictHostKeyChecking=no "$host" "$@"
     else
         ssh -o ConnectTimeout=5 -o StrictHostKeyChecking=no "$host" "$@"
+    fi
+}
+
+# Dry-run-only SSH path for read-only remote probes. Never use this helper for
+# configuration transfer, activation, service control, or any other mutation.
+# It retains the normal helper's host-key policy while preventing known_hosts
+# persistence and interactive authentication during a preview.
+spark_ssh_dry_run_readonly() {
+    local host="$1"
+    shift
+    local -a options=(
+        -o ConnectTimeout=5
+        -o BatchMode=yes
+        -o StrictHostKeyChecking=no
+        -o UserKnownHostsFile=/dev/null
+    )
+    if [[ -n "${SUDO_USER:-}" ]]; then
+        sudo -u "$SUDO_USER" ssh "${options[@]}" "$host" "$@"
+    else
+        ssh "${options[@]}" "$host" "$@"
     fi
 }
 
