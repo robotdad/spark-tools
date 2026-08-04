@@ -15,6 +15,21 @@ from helpers import REPO_ROOT
 BIN = Path(REPO_ROOT) / "bin"
 
 
+def create_hf_cache(home: Path, model: str) -> tuple[Path, Path]:
+    """Create the symlinked layout emitted by the Hugging Face Hub cache."""
+    model_cache = (
+        home / ".cache/huggingface/hub" / f"models--{model.replace('/', '--')}"
+    )
+    blob = model_cache / "blobs/payload"
+    snapshot = model_cache / "snapshots/revision"
+    blob.parent.mkdir(parents=True)
+    snapshot.mkdir(parents=True)
+    blob.write_text("x")
+    weight = snapshot / "weights.safetensors"
+    weight.symlink_to(Path("../../blobs") / blob.name)
+    return weight, blob
+
+
 @pytest.fixture
 def sandbox(tmp_path):
     config = tmp_path / "config with spaces"
@@ -34,12 +49,7 @@ def sandbox(tmp_path):
     (config / "node.env.alpha").write_text(complete)
     (config / "node.env.beta").write_text(complete)
     (config / "node.env").write_text(complete)
-    cache = (
-        tmp_path
-        / "home/.cache/huggingface/hub/models--nvidia--Qwen3-14B-FP4/snapshots/x"
-    )
-    cache.mkdir(parents=True)
-    (cache / "weights.safetensors").write_text("x")
+    create_hf_cache(tmp_path / "home", "nvidia/Qwen3-14B-FP4")
     log = tmp_path / "commands.log"
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
@@ -59,6 +69,7 @@ def sandbox(tmp_path):
             [[ "$*" == *"cat >"* && "${FAIL_TRANSFER:-0}" == 1 ]] && exit 1
             [[ "$*" == *"spark-train.pid"* ]] && exit 1
             [[ "$*" == *"find "*"snapshots"* && "${REMOTE_CACHE_INCOMPLETE:-0}" == 1 ]] && exit 1
+            [[ "$*" == *"find "*"snapshots"* ]] && bash -c "${@: -1}" && exit $?
             [[ "$*" == *"MODEL_NAME=%s"* ]] && printf 'MODEL_NAME=nvidia/Qwen3-14B-FP4\nSERVED_MODEL_NAME=test\n'
             [[ "$*" == *"is-active"* ]] && exit 0
             [[ "$*" == *"systemctl show"* ]] && printf 'ActiveState=%s\\nSubState=%s\\nResult=%s\\nExecMainStatus=%s\\nNRestarts=%s\\n' "${SERVICE_ACTIVE:-active}" "${SERVICE_SUB:-running}" "${SERVICE_RESULT:-success}" "${SERVICE_STATUS:-0}" "${SERVICE_RESTARTS:-0}"
@@ -97,6 +108,29 @@ def invoke(sandbox, command, *args):
 
 def action_log(sandbox):
     return sandbox[2].read_text() if sandbox[2].exists() else ""
+
+
+@pytest.mark.parametrize("target", ("alpha", "beta"))
+def test_set_model_accepts_canonical_hugging_face_cache_on_each_node(sandbox, target):
+    before = {
+        path.name: path.read_bytes()
+        for path in (
+            sandbox[0] / "node.env.alpha",
+            sandbox[0] / "node.env.beta",
+            sandbox[0] / "node.env",
+        )
+    }
+    result = invoke(
+        sandbox,
+        "spark-set-model",
+        "nvidia/Qwen3-14B-FP4",
+        "--node",
+        target,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "spark-vllm-standalone" in action_log(sandbox)
+    if target == "alpha":
+        assert (sandbox[0] / "node.env.beta").read_bytes() == before["node.env.beta"]
 
 
 def test_set_model_is_profile_backed_targeted_and_preserves_shared_env(sandbox):
@@ -191,13 +225,28 @@ def test_set_model_rejects_missing_profile_and_remote_incomplete_cache(sandbox):
     assert result.returncode != 0
     assert "No model profile" in result.stderr
     sandbox[1]["REMOTE_CACHE_INCOMPLETE"] = "1"
-    before = (sandbox[0] / "node.env.beta").read_bytes()
+    before = {
+        path.name: path.read_bytes()
+        for path in (
+            sandbox[0] / "node.env.alpha",
+            sandbox[0] / "node.env.beta",
+            sandbox[0] / "node.env",
+        )
+    }
     result = invoke(
         sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4", "--node", "beta"
     )
     assert result.returncode != 0
     assert "incomplete" in result.stderr
-    assert (sandbox[0] / "node.env.beta").read_bytes() == before
+    assert {
+        path.name: path.read_bytes()
+        for path in (
+            sandbox[0] / "node.env.alpha",
+            sandbox[0] / "node.env.beta",
+            sandbox[0] / "node.env",
+        )
+    } == before
+    assert "systemctl restart" not in action_log(sandbox)
 
 
 def test_local_change_can_rollback(sandbox):
@@ -289,15 +338,43 @@ def test_node_serve_rejects_every_extra_argument(sandbox, extra):
     assert "systemctl" not in action_log(sandbox)
 
 
-def test_incomplete_local_cache_fails_before_target_mutation(sandbox):
-    before = (sandbox[0] / "node.env.alpha").read_text()
-    next((Path(sandbox[1]["HOME"]) / ".cache").rglob("*.safetensors")).unlink()
+@pytest.mark.parametrize("defect", ("metadata-only", "incomplete", "dangling"))
+def test_invalid_local_canonical_cache_fails_before_any_config_or_service_action(
+    sandbox, defect
+):
+    model_cache = (
+        Path(sandbox[1]["HOME"])
+        / ".cache/huggingface/hub/models--nvidia--Qwen3-14B-FP4"
+    )
+    blob = model_cache / "blobs/payload"
+    weight = model_cache / "snapshots/revision/weights.safetensors"
+    if defect == "metadata-only":
+        weight.unlink()
+    elif defect == "incomplete":
+        (model_cache / "blobs/partial.incomplete").write_text("partial")
+    else:
+        blob.unlink()
+    before = {
+        path.name: path.read_bytes()
+        for path in (
+            sandbox[0] / "node.env.alpha",
+            sandbox[0] / "node.env.beta",
+            sandbox[0] / "node.env",
+        )
+    }
     result = invoke(
         sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4", "--node", "alpha"
     )
     assert result.returncode != 0
     assert "incomplete" in result.stderr
-    assert (sandbox[0] / "node.env.alpha").read_text() == before
+    assert {
+        path.name: path.read_bytes()
+        for path in (
+            sandbox[0] / "node.env.alpha",
+            sandbox[0] / "node.env.beta",
+            sandbox[0] / "node.env",
+        )
+    } == before
     assert "systemctl restart" not in action_log(sandbox)
 
 

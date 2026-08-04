@@ -1,11 +1,25 @@
 """Separate-host filesystem simulation for split environment activation."""
 
-from pathlib import Path
 import os
 import subprocess
 import textwrap
+from pathlib import Path
 
 from helpers import REPO_ROOT
+
+
+def _create_hf_cache(home: Path, model: str) -> tuple[Path, Path]:
+    model_cache = (
+        home / ".cache/huggingface/hub" / f"models--{model.replace('/', '--')}"
+    )
+    blob = model_cache / "blobs/payload"
+    snapshot = model_cache / "snapshots/revision"
+    blob.parent.mkdir(parents=True)
+    snapshot.mkdir(parents=True)
+    blob.write_text("x")
+    weight = snapshot / "weights.safetensors"
+    weight.symlink_to(Path("../../blobs") / blob.name)
+    return weight, blob
 
 
 def _render_split_candidate(tmp_path, source_text):
@@ -32,9 +46,7 @@ def _render_split_candidate(tmp_path, source_text):
 
 
 def test_spark_mode_split_candidate_preserves_gemma_profile_defaults(tmp_path):
-    template = (
-        Path(REPO_ROOT) / "config/node.env.monad.example"
-    ).read_text()
+    template = (Path(REPO_ROOT) / "config/node.env.monad.example").read_text()
     candidate = _render_split_candidate(tmp_path, template)
 
     assert candidate["TP_SIZE"] == "1"
@@ -45,9 +57,7 @@ def test_spark_mode_split_candidate_preserves_gemma_profile_defaults(tmp_path):
 
 
 def test_spark_mode_split_candidate_honors_deliberate_operator_overrides(tmp_path):
-    template = (
-        Path(REPO_ROOT) / "config/node.env.monad.example"
-    ).read_text()
+    template = (Path(REPO_ROOT) / "config/node.env.monad.example").read_text()
     candidate = _render_split_candidate(
         tmp_path,
         template + "\nGPU_MEM_UTIL=0.66\nMAX_MODEL_LEN=32768\n",
@@ -122,9 +132,11 @@ def test_spark_mode_split_installs_complete_durable_and_active_env_on_remote(tmp
     }
     command = (
         f"source {Path(REPO_ROOT) / 'lib/spark-common.sh'}; "
-        "spark_install_node_env_pair beta \"$SPARK_CONFIG_DIR/node.env.beta\""
+        'spark_install_node_env_pair beta "$SPARK_CONFIG_DIR/node.env.beta"'
     )
-    result = subprocess.run(["bash", "-c", command], env=env, text=True, capture_output=True)
+    result = subprocess.run(
+        ["bash", "-c", command], env=env, text=True, capture_output=True
+    )
     assert result.returncode == 0, result.stderr
     assert (remote_config / "node.env.beta").read_text() == expected
     assert (remote_config / "node.env").read_text() == expected
@@ -136,7 +148,9 @@ def test_spark_mode_split_installs_complete_durable_and_active_env_on_remote(tmp
     assert 'spark_install_node_env_pair "$_DYAD" "$dyad_node_env"' in mode
 
 
-def test_remote_restart_failure_restores_generated_backup_and_reports_restore_failure(tmp_path):
+def test_remote_restart_failure_restores_generated_backup_and_reports_restore_failure(
+    tmp_path,
+):
     local_config = tmp_path / "local"
     remote_config = tmp_path / "remote"
     home = tmp_path / "home"
@@ -155,15 +169,12 @@ def test_remote_restart_failure_restores_generated_backup_and_reports_restore_fa
     (local_config / "node.env").write_text("local active\n")
     (remote_config / "node.env.beta").write_bytes(original_durable)
     (remote_config / "node.env").write_bytes(original_active)
-    cache = home / ".cache/huggingface/hub/models--nvidia--Qwen3-14B-FP4/snapshots/x"
-    cache.mkdir(parents=True)
-    (cache / "weights.safetensors").write_text("x")
+    _create_hf_cache(home, "nvidia/Qwen3-14B-FP4")
 
     (fake_bin / "hostname").write_text("#!/bin/sh\necho alpha\n")
-    (fake_bin / "sudo").write_text("#!/bin/sh\nexec \"$@\"\n")
+    (fake_bin / "sudo").write_text('#!/bin/sh\nexec "$@"\n')
     (fake_bin / "systemctl").write_text(
-        "#!/bin/sh\n"
-        "if [ \"$1\" = restart ]; then exit 1; fi\n"
+        '#!/bin/sh\nif [ "$1" = restart ]; then exit 1; fi\n'
     )
     (fake_bin / "ssh").write_text(
         textwrap.dedent(

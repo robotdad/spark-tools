@@ -295,15 +295,16 @@ spark_install_node_env_pair() {
     fi
 }
 
-# A complete cache has at least one snapshot weight file.  Directory existence
-# alone is not sufficient: interrupted downloads leave that behind.
+# A complete cache has at least one resolvable snapshot weight file. Hugging
+# Face snapshots normally symlink their files into blobs/, so follow links
+# while searching and reject incomplete blob downloads explicitly.
 spark_node_cache_complete() {
     local host="$1" model="$2"
     local hub="${HF_HOME:-${HOME}/.cache/huggingface}/hub"
     local cache="${hub}/models--${model//\//--}"
     local check
-    printf -v check "test -d %q && test -n \"\$(find %q/snapshots -type f \\( -name '*.safetensors' -o -name '*.bin' \\) -print -quit 2>/dev/null)\"" \
-        "$cache" "$cache"
+    printf -v check "test -d %q && test -z \"\$(find %q/blobs -name '*.incomplete' -print -quit 2>/dev/null)\" && test -n \"\$(find -L %q/snapshots -type f \\( -name '*.safetensors' -o -name '*.bin' \\) -print -quit 2>/dev/null)\"" \
+        "$cache" "$cache" "$cache"
     spark_node_run "$host" "$check"
 }
 
