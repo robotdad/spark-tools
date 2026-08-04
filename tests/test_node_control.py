@@ -280,6 +280,23 @@ def test_help_foregrounds_node_local_and_docs_have_no_manual_split_workaround(sa
     assert "systemctl" not in split_fix
 
 
+def test_public_docs_and_help_have_no_manual_standalone_operator_commands():
+    paths = [
+        Path(REPO_ROOT) / "README.md",
+        Path(REPO_ROOT) / "INSTALL.md",
+        *(Path(REPO_ROOT) / "docs").glob("*.md"),
+        Path(REPO_ROOT) / "bin/spark-help",
+    ]
+    public = "\n".join(path.read_text() for path in paths if "macos-extension" not in path.name)
+    prohibited = (
+        "sudo systemctl restart spark-vllm-standalone",
+        "systemctl status spark-vllm-standalone",
+        "ssh dyad sudo systemctl restart spark-vllm-standalone",
+    )
+    for command in prohibited:
+        assert command not in public
+
+
 def test_public_help_and_standalone_template_use_canonical_control_plane():
     for command in ("spark-set-model", "spark-serve", "spark-stop", "spark-check"):
         result = subprocess.run([str(BIN / command), "--help"], text=True, capture_output=True)

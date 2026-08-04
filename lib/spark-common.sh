@@ -287,8 +287,9 @@ spark_install_node_env_pair() {
         mv "${durable}.tmp" "$durable"
         mv "${active}.tmp" "$active"
     else
-        scp -o ConnectTimeout=5 -o StrictHostKeyChecking=no \
-            "$source_file" "${host}:${durable}.upload"
+        # Stream through spark_ssh so sudo invocations use SUDO_USER's SSH
+        # agent, keys, known_hosts, and home instead of root's.
+        spark_ssh "$host" "cat > '${durable}.upload'" < "$source_file"
         spark_node_run "$host" \
             "set -e; cp '${durable}.upload' '${active}.tmp'; mv '${durable}.upload' '${durable}'; mv '${active}.tmp' '${active}'"
     fi

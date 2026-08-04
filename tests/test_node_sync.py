@@ -15,6 +15,7 @@ def test_spark_mode_split_installs_complete_durable_and_active_env_on_remote(tmp
     local_config.mkdir()
     remote_config.mkdir()
     fake_bin.mkdir()
+    operator_log = tmp_path / "operator.log"
     source = local_config / "node.env.beta"
     expected = (
         "MODEL_NAME=org/model\nVLLM_IMAGE=image\nVLLM_SERVE_CMD=vllm\\ serve\n"
@@ -47,6 +48,16 @@ def test_spark_mode_split_installs_complete_durable_and_active_env_on_remote(tmp
             """
         )
     )
+    (fake_bin / "sudo").write_text(
+        textwrap.dedent(
+            """\
+            #!/usr/bin/env bash
+            echo "$*" >> "$OPERATOR_LOG"
+            [[ "$1" == "-u" ]] && shift 2
+            exec "$@"
+            """
+        )
+    )
     for path in fake_bin.iterdir():
         path.chmod(0o755)
 
@@ -56,6 +67,8 @@ def test_spark_mode_split_installs_complete_durable_and_active_env_on_remote(tmp
         "REMOTE_CONFIG": str(remote_config),
         "SPARK_PRIMARY_HOST": "alpha",
         "SPARK_SECONDARY_HOST": "beta",
+        "SUDO_USER": "operator",
+        "OPERATOR_LOG": str(operator_log),
     }
     command = (
         f"source {Path(REPO_ROOT) / 'lib/spark-common.sh'}; "
@@ -66,6 +79,8 @@ def test_spark_mode_split_installs_complete_durable_and_active_env_on_remote(tmp
     assert (remote_config / "node.env.beta").read_text() == expected
     assert (remote_config / "node.env").read_text() == expected
     assert (local_config / "node.env.alpha").read_text() == "alpha-sentinel\n"
+    operator_actions = operator_log.read_text().splitlines()
+    assert sum("operator ssh" in line for line in operator_actions) >= 2
 
     mode = (Path(REPO_ROOT) / "bin/spark-mode").read_text()
     assert 'spark_install_node_env_pair "$_DYAD" "$dyad_node_env"' in mode

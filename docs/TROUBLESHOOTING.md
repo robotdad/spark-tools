@@ -339,18 +339,23 @@ If the new model doesn't load:
 2. `TP_SIZE` in `model.env` must match what the model requires. For models that fit a
    single GB10, use `TP_SIZE=1` (split mode) or `TP_SIZE=2` (cluster mode across both nodes).
 
-3. `MAX_MODEL_LEN` set too high → OOM. Start conservative and raise:
+3. `MAX_MODEL_LEN` set too high → OOM. For split topology, apply a
+   conservative value through the node-local command:
    ```bash
-   # In model.env or node.env.*
-   MAX_MODEL_LEN=32768   # safe starting point
+   spark-set-model nvidia/Qwen3-14B-FP4 --node monad --ctx 32768
+   spark-check --node monad --json
+   spark-set-model nvidia/Qwen3-14B-FP4 --node dyad --ctx 32768
+   spark-check --node dyad --json
    ```
 
-4. Restart services after any model change:
+4. Ray configuration changes remain whole-cluster operations:
    ```bash
-   sudo systemctl restart spark-ray-vllm   # Ray mode
-   sudo systemctl restart spark-vllm-standalone  # split mode (monad)
-   ssh dyad sudo systemctl restart spark-vllm-standalone  # split mode (dyad)
+   spark-stop && spark-serve
    ```
+
+   Split `spark-set-model --node` activations restart only the selected
+   standalone service automatically. Use `spark-serve --node HOST` or
+   `spark-stop --node HOST` for explicit node-local lifecycle control.
 
 ---
 
