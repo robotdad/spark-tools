@@ -275,6 +275,25 @@ spark_node_systemctl() {
     fi
 }
 
+# Install one complete node environment as both durable host state and the
+# active generic environment. Each destination is replaced by rename.
+spark_install_node_env_pair() {
+    local host="$1" source_file="$2"
+    local durable="${SPARK_CONFIG_DIR}/node.env.${host}"
+    local active="${SPARK_CONFIG_DIR}/node.env"
+    if spark_node_is_local "$host"; then
+        cp "$source_file" "${durable}.tmp"
+        cp "$source_file" "${active}.tmp"
+        mv "${durable}.tmp" "$durable"
+        mv "${active}.tmp" "$active"
+    else
+        scp -o ConnectTimeout=5 -o StrictHostKeyChecking=no \
+            "$source_file" "${host}:${durable}.upload"
+        spark_node_run "$host" \
+            "set -e; cp '${durable}.upload' '${active}.tmp'; mv '${durable}.upload' '${durable}'; mv '${active}.tmp' '${active}'"
+    fi
+}
+
 # A complete cache has at least one snapshot weight file.  Directory existence
 # alone is not sufficient: interrupted downloads leave that behind.
 spark_node_cache_complete() {

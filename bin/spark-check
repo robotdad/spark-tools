@@ -68,7 +68,9 @@ Options:
             Split topology only. Checks only HOST's spark-vllm-standalone
             service state/result/restarts, direct health/models, GPU, training,
             and effective node configuration. Proxy, OpenWebUI, and the other
-            node cannot fail this check. Options may appear in either order.
+            node cannot fail this check. Healthy requires ActiveState=active,
+            SubState=running, Result=success, ExecMainStatus=0, NRestarts=0,
+            and HTTP 200. Options may appear in either order.
 
             JSON structure:
               healthy        bool     true when fail count is 0
@@ -208,6 +210,10 @@ if [[ -n "$NODE" ]]; then
     _show="systemctl show spark-vllm-standalone --property=ActiveState,SubState,Result,ExecMainStatus,NRestarts --no-pager"
     _service="$(spark_node_run "$NODE" "$_show" 2>/dev/null || true)"
     _active="$(printf '%s\n' "$_service" | sed -n 's/^ActiveState=//p')"
+    _sub="$(printf '%s\n' "$_service" | sed -n 's/^SubState=//p')"
+    _result="$(printf '%s\n' "$_service" | sed -n 's/^Result=//p')"
+    _exec_status="$(printf '%s\n' "$_service" | sed -n 's/^ExecMainStatus=//p')"
+    _restarts="$(printf '%s\n' "$_service" | sed -n 's/^NRestarts=//p')"
     _health="$(spark_node_run "$NODE" "curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://localhost:${SPARK_PORT:-8000}/health" 2>/dev/null || true)"
     _models="$(spark_node_run "$NODE" "curl -s --max-time 5 http://localhost:${SPARK_PORT:-8000}/v1/models" 2>/dev/null || true)"
     _live="$(printf '%s' "$_models" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('data',[{}])[0].get('id',''))" 2>/dev/null || true)"
@@ -218,7 +224,12 @@ if [[ -n "$NODE" ]]; then
         _training=inactive
     fi
     _healthy=false
-    [[ "$_active" == active && "$_health" == 200 ]] && _healthy=true
+    [[ "$_active" == active &&
+       "$_sub" == running &&
+       "$_result" == success &&
+       "$_exec_status" == 0 &&
+       "$_restarts" == 0 &&
+       "$_health" == 200 ]] && _healthy=true
 
     if [[ "$JSON_OUTPUT" == true ]]; then
         TARGET="$NODE" CONFIGURED="$_configured" EFFECTIVE="$_effective" LIVE="$_live" \

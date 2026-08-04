@@ -33,10 +33,12 @@ Cluster:
   API:       http://${SPARK_PRIMARY_HOST:-monad}:${_PORT}/v1
 
 Quick commands:
-  spark-check          Health check
-  spark-serve          Start serving
-  spark-stop           Stop services
-  spark-set-model ID   Switch model
+  spark-set-model ID --node HOST   Change only one split node; backup + restart
+  spark-check --node HOST --json   Check only that node; zero restarts required
+  spark-serve --node HOST          Start only that node's standalone service
+  spark-stop --node HOST           Stop only that node's standalone service
+  spark-check                      Whole-topology health check (legacy behavior)
+  spark-serve / spark-stop         Whole-topology lifecycle (legacy behavior)
   spark-mode split     Switch to independent TP=1 per node
 
 Run 'spark-help' (no args) for the full reference.
@@ -107,6 +109,16 @@ _bold "$SEP"
 # ---------------------------------------------------------------------------
 if [[ "$TOPOLOGY" == "split" ]]; then
 
+    echo ""
+    _bold "--- Node-local operations (preferred) ---"
+    echo "  spark-set-model <repo> --node ${SPARK_PRIMARY_HOST} [--tp N --ctx N --mem X --served NAME]"
+    echo "      validates profile/cache, backs up, atomically activates, restarts only ${SPARK_PRIMARY_HOST}"
+    echo "  spark-set-model <repo> --node ${SPARK_SECONDARY_HOST}"
+    echo "      leaves ${SPARK_PRIMARY_HOST}, proxy, and shared model.env unchanged"
+    echo "  spark-check --node ${SPARK_SECONDARY_HOST} --json"
+    echo "  spark-serve --node ${SPARK_SECONDARY_HOST}   # target standalone only"
+    echo "  spark-stop --node ${SPARK_SECONDARY_HOST}    # target standalone only"
+    echo "  # rollback command is printed after each successful node-local activation"
     echo ""
     _bold "--- Split Mode: ${SPARK_PRIMARY_HOST} (head) ---"
     echo "  systemctl status spark-vllm-standalone    # vLLM instance (this node)"

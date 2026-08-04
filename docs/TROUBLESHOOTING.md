@@ -117,16 +117,13 @@ what other processes are running.
   sudo systemctl restart spark-ray-vllm
   ```
 
-- **Split mode:** Lower `GPU_MEM_UTIL` in the per-node override file:
+- **Split mode:** use the public node-local model command. It preserves all
+  profile compatibility fields while overriding only memory:
   ```bash
-  # monad: ~/.config/spark-tools/node.env.monad
-  GPU_MEM_UTIL=0.75
-
-  # dyad: ~/.config/spark-tools/node.env.dyad
-  GPU_MEM_UTIL=0.85
-
-  sudo systemctl restart spark-vllm-standalone
-  ssh dyad sudo systemctl restart spark-vllm-standalone
+  spark-set-model nvidia/Qwen3-14B-FP4 --node monad --mem 0.75
+  spark-set-model nvidia/Qwen3-14B-FP4 --node dyad --mem 0.85
+  spark-check --node monad --json
+  spark-check --node dyad --json
   ```
 
 Check current GPU memory usage:

@@ -741,9 +741,8 @@ except: print('(parse error)')
                     spark_info "Created minimal ${dyad_node_env} (TP_SIZE=1)"
                 fi
             fi
-            cat "${dyad_node_env}" \
-                | _ssh_dyad "cat > '${_SPARK_CFG}/node.env'"
-            spark_info "Synced ${dyad_node_env} → dyad:node.env"
+            spark_install_node_env_pair "$_DYAD" "$dyad_node_env"
+            spark_info "Atomically installed ${dyad_node_env} → ${_DYAD}:node.env.${_DYAD} + node.env"
 
             # ── [12/12] Enable + start services; save topology ────────────────
             echo "[12/12] Enabling and starting services on both nodes..."

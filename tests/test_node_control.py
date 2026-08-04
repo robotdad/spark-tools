@@ -17,7 +17,7 @@ BIN = Path(REPO_ROOT) / "bin"
 
 @pytest.fixture
 def sandbox(tmp_path):
-    config = tmp_path / "config"
+    config = tmp_path / "config with spaces"
     config.mkdir()
     (config / "cluster.env").write_text(
         "SPARK_MODE=ray\nSPARK_ENGINE=vllm\nSPARK_PRIMARY_HOST=alpha\n"
@@ -49,18 +49,20 @@ def sandbox(tmp_path):
           sudo) "$@"; exit $? ;;
           systemctl)
             [[ "$*" == *"is-active"* ]] && exit 0
-            [[ "$*" == *"show"* ]] && printf 'ActiveState=active\\nSubState=running\\nResult=success\\nExecMainStatus=0\\nNRestarts=0\\n'
+            [[ "$*" == *"show"* ]] && printf 'ActiveState=%s\\nSubState=%s\\nResult=%s\\nExecMainStatus=%s\\nNRestarts=%s\\n' "${SERVICE_ACTIVE:-active}" "${SERVICE_SUB:-running}" "${SERVICE_RESULT:-success}" "${SERVICE_STATUS:-0}" "${SERVICE_RESTARTS:-0}"
             [[ "$*" == *"restart"* && "${FAIL_RESTART:-0}" == 1 ]] && exit 1 ;;
           ssh)
             shift
             [[ "$*" == *"spark-train.pid"* ]] && exit 1
+            [[ "$*" == *"find "*"snapshots"* && "${REMOTE_CACHE_INCOMPLETE:-0}" == 1 ]] && exit 1
             [[ "$*" == *"MODEL_NAME=%s"* ]] && printf 'MODEL_NAME=nvidia/Qwen3-14B-FP4\nSERVED_MODEL_NAME=test\n'
             [[ "$*" == *"is-active"* ]] && exit 0
-            [[ "$*" == *"systemctl show"* ]] && printf 'ActiveState=active\\nSubState=running\\nResult=success\\nExecMainStatus=0\\nNRestarts=0\\n'
-            [[ "$*" == *"/health"* ]] && printf 200
+            [[ "$*" == *"systemctl show"* ]] && printf 'ActiveState=%s\\nSubState=%s\\nResult=%s\\nExecMainStatus=%s\\nNRestarts=%s\\n' "${SERVICE_ACTIVE:-active}" "${SERVICE_SUB:-running}" "${SERVICE_RESULT:-success}" "${SERVICE_STATUS:-0}" "${SERVICE_RESTARTS:-0}"
+            [[ "$*" == *"/health"* ]] && printf "${HEALTH_CODE:-200}"
             [[ "$*" == *"/v1/models"* ]] && printf '{"data":[{"id":"remote/live"}]}'
             [[ "$*" == *"nvidia-smi"* ]] && printf '0, GPU, 1, 128, 2, 40\\n' ;;
-          curl) [[ "$*" == *"/v1/models"* ]] && printf '{"data":[{"id":"local/live"}]}' || printf 200 ;;
+          scp) [[ "${FAIL_SCP:-0}" == 1 ]] && exit 1 ;;
+          curl) [[ "$*" == *"/v1/models"* ]] && printf '{"data":[{"id":"local/live"}]}' || printf "${HEALTH_CODE:-200}" ;;
           nvidia-smi) printf '0, GPU, 1, 128, 2, 40\\n' ;;
         esac
         exit 0
@@ -122,6 +124,24 @@ def test_set_model_rejects_invalid_node_and_topology_before_actions(sandbox):
     assert result.returncode != 0
     assert "ssh " not in action_log(sandbox)
     assert "systemctl " not in action_log(sandbox)
+    (sandbox[0] / "topology").write_text("cluster\n")
+    result = invoke(sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4", "--node", "alpha")
+    assert result.returncode != 0
+    assert "split topology" in result.stderr
+
+
+def test_set_model_rejects_missing_profile_and_remote_incomplete_cache(sandbox):
+    result = invoke(sandbox, "spark-set-model", "missing/model", "--node", "alpha")
+    assert result.returncode != 0
+    assert "No model profile" in result.stderr
+    sandbox[1]["REMOTE_CACHE_INCOMPLETE"] = "1"
+    before = (sandbox[0] / "node.env.beta").read_bytes()
+    result = invoke(
+        sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4", "--node", "beta"
+    )
+    assert result.returncode != 0
+    assert "incomplete" in result.stderr
+    assert (sandbox[0] / "node.env.beta").read_bytes() == before
 
 
 def test_local_change_can_rollback_and_restart_failure_restores_backup(sandbox):
@@ -177,8 +197,34 @@ def test_remote_change_is_atomic_and_remote_rollback_is_targeted(sandbox):
     assert " beta " in action_log(sandbox)
 
 
+def test_remote_transfer_failure_attempts_rollback_and_preserves_non_target(sandbox):
+    alpha_before = (sandbox[0] / "node.env.alpha").read_bytes()
+    beta_before = (sandbox[0] / "node.env.beta").read_bytes()
+    sandbox[1]["FAIL_SCP"] = "1"
+    result = invoke(
+        sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4", "--node", "beta"
+    )
+    assert result.returncode != 0
+    assert "backup restored" in result.stderr
+    assert (sandbox[0] / "node.env.alpha").read_bytes() == alpha_before
+    assert (sandbox[0] / "node.env.beta").read_bytes() == beta_before
+
+
 def test_no_node_split_stop_keeps_legacy_whole_topology_behavior(sandbox):
     result = invoke(sandbox, "spark-stop")
+    assert result.returncode == 0, result.stderr
+    logged = action_log(sandbox)
+    assert "spark-proxy" in logged
+    assert " beta " in logged
+
+
+def test_legacy_set_model_and_serve_still_use_whole_topology(sandbox):
+    result = invoke(
+        sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4", "--dry-run"
+    )
+    assert result.returncode == 0, result.stderr
+    assert "[4/4]" in result.stdout and "beta" in result.stdout
+    result = invoke(sandbox, "spark-serve")
     assert result.returncode == 0, result.stderr
     logged = action_log(sandbox)
     assert "spark-proxy" in logged
@@ -204,6 +250,34 @@ def test_node_check_json_is_target_only_and_accepts_option_order(sandbox, args):
     assert report["live_model"] == "remote/live"
     assert "spark-proxy" not in action_log(sandbox)
     assert " alpha " not in action_log(sandbox)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    (
+            ("SERVICE_ACTIVE", "inactive"),
+        ("SERVICE_RESULT", "exit-code"),
+        ("SERVICE_STATUS", "1"),
+        ("SERVICE_SUB", "failed"),
+        ("SERVICE_RESTARTS", "1"),
+            ("HEALTH_CODE", "500"),
+    ),
+)
+def test_node_check_requires_clean_service_state(sandbox, field, value):
+    sandbox[1][field] = value
+    result = invoke(sandbox, "spark-check", "--node", "beta", "--json")
+    report = json.loads(result.stdout)
+    assert result.returncode != 0
+    assert report["healthy"] is False
+
+
+def test_help_foregrounds_node_local_and_docs_have_no_manual_split_workaround(sandbox):
+    help_text = invoke(sandbox, "spark-help", "-h").stdout
+    assert "spark-set-model ID --node HOST" in help_text
+    docs = (Path(REPO_ROOT) / "docs/TROUBLESHOOTING.md").read_text()
+    split_fix = docs[docs.index("- **Split mode:**"):docs.index("Check current GPU")]
+    assert "spark-set-model" in split_fix
+    assert "systemctl" not in split_fix
 
 
 def test_public_help_and_standalone_template_use_canonical_control_plane():
