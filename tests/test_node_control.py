@@ -145,7 +145,7 @@ def test_set_model_rejects_missing_profile_and_remote_incomplete_cache(sandbox):
     assert (sandbox[0] / "node.env.beta").read_bytes() == before
 
 
-def test_local_change_can_rollback_and_restart_failure_restores_backup(sandbox):
+def test_local_change_can_rollback(sandbox):
     original = (sandbox[0] / "node.env.alpha").read_text()
     result = invoke(
         sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4",
@@ -158,6 +158,24 @@ def test_local_change_can_rollback_and_restart_failure_restores_backup(sandbox):
     )
     assert result.returncode == 0, result.stderr
     assert (sandbox[0] / "node.env.alpha").read_text() == original
+
+
+def test_local_restart_failure_restores_generated_backup(sandbox):
+    durable = sandbox[0] / "node.env.alpha"
+    active = sandbox[0] / "node.env"
+    before_durable = durable.read_bytes()
+    before_active = active.read_bytes()
+    sandbox[1]["FAIL_RESTART"] = "1"
+
+    result = invoke(
+        sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4",
+        "--node", "alpha", "--ctx", "8192",
+    )
+
+    assert result.returncode != 0
+    assert "Restart failed; backup restored" in result.stderr
+    assert durable.read_bytes() == before_durable
+    assert active.read_bytes() == before_active
 
 
 def test_rollback_dry_run_is_non_mutating(sandbox):
@@ -226,6 +244,7 @@ def test_remote_change_is_atomic_and_remote_rollback_is_targeted(sandbox):
 def test_remote_transfer_failure_attempts_rollback_and_preserves_non_target(sandbox):
     alpha_before = (sandbox[0] / "node.env.alpha").read_bytes()
     beta_before = (sandbox[0] / "node.env.beta").read_bytes()
+    active_before = (sandbox[0] / "node.env").read_bytes()
     sandbox[1]["FAIL_TRANSFER"] = "1"
     result = invoke(
         sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4", "--node", "beta"
@@ -234,6 +253,7 @@ def test_remote_transfer_failure_attempts_rollback_and_preserves_non_target(sand
     assert "backup restored" in result.stderr
     assert (sandbox[0] / "node.env.alpha").read_bytes() == alpha_before
     assert (sandbox[0] / "node.env.beta").read_bytes() == beta_before
+    assert (sandbox[0] / "node.env").read_bytes() == active_before
 
 
 def test_no_node_split_stop_keeps_legacy_whole_topology_behavior(sandbox):

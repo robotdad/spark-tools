@@ -84,3 +84,102 @@ def test_spark_mode_split_installs_complete_durable_and_active_env_on_remote(tmp
 
     mode = (Path(REPO_ROOT) / "bin/spark-mode").read_text()
     assert 'spark_install_node_env_pair "$_DYAD" "$dyad_node_env"' in mode
+
+
+def test_remote_restart_failure_restores_generated_backup_and_reports_restore_failure(tmp_path):
+    local_config = tmp_path / "local"
+    remote_config = tmp_path / "remote"
+    home = tmp_path / "home"
+    fake_bin = tmp_path / "bin"
+    local_config.mkdir()
+    remote_config.mkdir()
+    fake_bin.mkdir()
+    original_durable = b"remote durable before\n"
+    original_active = b"remote active before\n"
+    (local_config / "cluster.env").write_text(
+        "SPARK_MODE=ray\nSPARK_ENGINE=vllm\nSPARK_PRIMARY_HOST=alpha\n"
+        "SPARK_SECONDARY_HOST=beta\nSPARK_PORT=8000\n"
+    )
+    (local_config / "model.env").write_text("MODEL_NAME=shared/model\n")
+    (local_config / "topology").write_text("split\n")
+    (local_config / "node.env").write_text("local active\n")
+    (remote_config / "node.env.beta").write_bytes(original_durable)
+    (remote_config / "node.env").write_bytes(original_active)
+    cache = home / ".cache/huggingface/hub/models--nvidia--Qwen3-14B-FP4/snapshots/x"
+    cache.mkdir(parents=True)
+    (cache / "weights.safetensors").write_text("x")
+
+    (fake_bin / "hostname").write_text("#!/bin/sh\necho alpha\n")
+    (fake_bin / "sudo").write_text("#!/bin/sh\nexec \"$@\"\n")
+    (fake_bin / "systemctl").write_text(
+        "#!/bin/sh\n"
+        "if [ \"$1\" = restart ]; then exit 1; fi\n"
+    )
+    (fake_bin / "ssh").write_text(
+        textwrap.dedent(
+            """\
+            #!/usr/bin/env bash
+            command="${@: -1}"
+            escaped_local="${LOCAL_CONFIG// /\\ }"
+            escaped_remote="${REMOTE_CONFIG// /\\ }"
+            command="${command//"$escaped_local"/"$escaped_remote"}"
+            command="${command//"$LOCAL_CONFIG"/"$REMOTE_CONFIG"}"
+            if [[ "$command" == *"cat >"* && "${FAIL_TRANSFER:-0}" == 1 ]]; then
+              exit 1
+            fi
+            if [[ "$command" == *"d="* && "$command" == *"node-changes"* && "${FAIL_RESTORE:-0}" == 1 ]]; then
+              exit 1
+            fi
+            exec bash -c "$command"
+            """
+        )
+    )
+    for path in fake_bin.iterdir():
+        path.chmod(0o755)
+
+    env = os.environ | {
+        "PATH": f"{fake_bin}:{os.environ['PATH']}",
+        "SPARK_CONFIG_DIR": str(local_config),
+        "LOCAL_CONFIG": str(local_config),
+        "REMOTE_CONFIG": str(remote_config),
+        "HOME": str(home),
+        "FAIL_RESTART": "1",
+    }
+    command = [
+        str(Path(REPO_ROOT) / "bin/spark-set-model"),
+        "nvidia/Qwen3-14B-FP4",
+        "--node",
+        "beta",
+        "--ctx",
+        "8192",
+    ]
+
+    result = subprocess.run(command, env=env, text=True, capture_output=True)
+
+    assert result.returncode != 0
+    assert "Restart failed; backup restored" in result.stderr
+    assert (remote_config / "node.env.beta").read_bytes() == original_durable
+    assert (remote_config / "node.env").read_bytes() == original_active
+
+    failed_transfer = subprocess.run(
+        command,
+        env=env | {"FAIL_TRANSFER": "1"},
+        text=True,
+        capture_output=True,
+    )
+
+    assert failed_transfer.returncode != 0
+    assert "Transfer failed; backup restored" in failed_transfer.stderr
+    assert (remote_config / "node.env.beta").read_bytes() == original_durable
+    assert (remote_config / "node.env").read_bytes() == original_active
+
+    failed_restore = subprocess.run(
+        command,
+        env=env | {"FAIL_RESTORE": "1"},
+        text=True,
+        capture_output=True,
+    )
+
+    assert failed_restore.returncode != 0
+    assert "backup restoration failed" in failed_restore.stderr
+    assert "backup restored" not in failed_restore.stderr

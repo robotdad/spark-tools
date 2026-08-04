@@ -294,16 +294,23 @@ if [[ " $* " == *" --node "* ]]; then
     _changes="${SPARK_CONFIG_DIR}/node-changes"
     _durable="${SPARK_CONFIG_DIR}/node.env.${NODE}"
     _active="${SPARK_CONFIG_DIR}/node.env"
+    _valid_change_id() {
+        [[ "$1" =~ ^[0-9]{8}T[0-9]{6}Z-[A-Za-z0-9._-]+-[0-9]+$ ]]
+    }
+
     _rollback_path_q=""
     if [[ -n "$ROLLBACK" ]]; then
-        [[ "$ROLLBACK" =~ ^[0-9]{8}T[0-9]{6}Z-[A-Za-z0-9._-]+-[0-9]+$ ]] \
+        _valid_change_id "$ROLLBACK" \
             || spark_die "Invalid rollback change ID: ${ROLLBACK}"
         printf -v _rollback_path_q '%q' "${_changes}/${ROLLBACK}"
     fi
 
     _restore_node_change() {
         local id="$1"
-        local restore="set -e; d=${_rollback_path_q}; \
+        local backup_path_q
+        _valid_change_id "$id" || return 1
+        printf -v backup_path_q '%q' "${_changes}/${id}"
+        local restore="set -e; d=${backup_path_q}; \
 test -d \"\$d\"; \
 if test -f \"\$d/node.env.${NODE}\"; then cp \"\$d/node.env.${NODE}\" '${_durable}.tmp' && mv '${_durable}.tmp' '${_durable}'; else rm -f '${_durable}'; fi; \
 if test -f \"\$d/node.env\"; then cp \"\$d/node.env\" '${_active}.tmp' && mv '${_active}.tmp' '${_active}'; else rm -f '${_active}'; fi"
@@ -368,7 +375,8 @@ test ! -f '${_active}' || cp '${_active}' '${_backup}/node.env'"
             cp "$_candidate" "${_active}.tmp" &&
             mv "${_active}.tmp" "$_active"
         }; then
-            _restore_node_change "$CHANGE_ID" || true
+            _restore_node_change "$CHANGE_ID" \
+                || spark_die "Activation failed; backup restoration failed on ${NODE}."
             spark_die "Activation failed; backup restored on ${NODE}."
         fi
     else
@@ -378,16 +386,22 @@ test ! -f '${_active}' || cp '${_active}' '${_backup}/node.env'"
         if ! spark_ssh "$NODE" "cat > '${_durable}.tmp'" < "$_candidate" ||
            ! spark_ssh "$NODE" "cat > '${_backup}/manifest.tmp'" < "$_manifest"; then
             _cleanup_remote_staging
-            _restore_node_change "$CHANGE_ID" || true
+            _restore_node_change "$CHANGE_ID" \
+                || spark_die "Transfer failed; backup restoration failed on ${NODE}."
             spark_die "Transfer failed; backup restored on ${NODE}."
         fi
-        spark_node_run "$NODE" \
-            "set -e; mv '${_durable}.tmp' '${_durable}'; cp '${_durable}' '${_active}.tmp'; mv '${_active}.tmp' '${_active}'; mv '${_backup}/manifest.tmp' '${_backup}/manifest'" \
-            || { _cleanup_remote_staging; _restore_node_change "$CHANGE_ID" || true; spark_die "Activation failed; backup restored on ${NODE}."; }
+        if ! spark_node_run "$NODE" \
+            "set -e; mv '${_durable}.tmp' '${_durable}'; cp '${_durable}' '${_active}.tmp'; mv '${_active}.tmp' '${_active}'; mv '${_backup}/manifest.tmp' '${_backup}/manifest'"; then
+            _cleanup_remote_staging
+            _restore_node_change "$CHANGE_ID" \
+                || spark_die "Activation failed; backup restoration failed on ${NODE}."
+            spark_die "Activation failed; backup restored on ${NODE}."
+        fi
     fi
 
     if ! spark_node_systemctl "$NODE" restart; then
-        _restore_node_change "$CHANGE_ID" || true
+        _restore_node_change "$CHANGE_ID" \
+            || spark_die "Restart failed; backup restoration failed on ${NODE}."
         spark_node_systemctl "$NODE" restart >/dev/null 2>&1 || true
         spark_die "Restart failed; backup restored on ${NODE}."
     fi
