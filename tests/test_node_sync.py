@@ -8,18 +8,23 @@ from pathlib import Path
 from helpers import REPO_ROOT
 
 
-def _create_hf_cache(home: Path, model: str) -> tuple[Path, Path]:
+def _create_hf_cache(home: Path, model: str) -> tuple[list[Path], list[Path]]:
     model_cache = (
         home / ".cache/huggingface/hub" / f"models--{model.replace('/', '--')}"
     )
-    blob = model_cache / "blobs/payload"
     snapshot = model_cache / "snapshots/revision"
-    blob.parent.mkdir(parents=True)
+    blobs_dir = model_cache / "blobs"
+    blobs_dir.mkdir(parents=True)
     snapshot.mkdir(parents=True)
-    blob.write_text("x")
-    weight = snapshot / "weights.safetensors"
-    weight.symlink_to(Path("../../blobs") / blob.name)
-    return weight, blob
+    weights = [
+        snapshot / "model-00001-of-00002.safetensors",
+        snapshot / "model-00002-of-00002.bin",
+    ]
+    blobs = [blobs_dir / "payload-1", blobs_dir / "payload-2"]
+    for weight, blob in zip(weights, blobs, strict=True):
+        blob.write_text("x")
+        weight.symlink_to(Path("../../blobs") / blob.name)
+    return weights, blobs
 
 
 def _render_split_candidate(tmp_path, source_text):

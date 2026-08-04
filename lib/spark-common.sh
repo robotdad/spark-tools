@@ -295,16 +295,34 @@ spark_install_node_env_pair() {
     fi
 }
 
-# A complete cache has at least one resolvable snapshot weight file. Hugging
-# Face snapshots normally symlink their files into blobs/, so follow links
-# while searching and reject incomplete blob downloads explicitly.
+# A complete cache has only canonical snapshot weight symlinks into this
+# model's blobs directory. Reject regular snapshot weights: Hugging Face Hub
+# caches use blob symlinks, and accepting direct files would bypass this
+# cache-boundary check.
 spark_node_cache_complete() {
     local host="$1" model="$2"
     local hub="${HF_HOME:-${HOME}/.cache/huggingface}/hub"
     local cache="${hub}/models--${model//\//--}"
-    local check
-    printf -v check "test -d %q && test -z \"\$(find %q/blobs -name '*.incomplete' -print -quit 2>/dev/null)\" && test -n \"\$(find -L %q/snapshots -type f \\( -name '*.safetensors' -o -name '*.bin' \\) -print -quit 2>/dev/null)\"" \
-        "$cache" "$cache" "$cache"
+    local script check
+    script="$(cat <<'EOF'
+# spark-cache-preflight
+cache="$1"
+[[ -d "$cache" && -d "$cache/snapshots" ]] || exit 1
+blobs="$(realpath -e -- "$cache/blobs")" || exit 1
+[[ -d "$blobs" ]] || exit 1
+[[ -z "$(find "$blobs" -name '*.incomplete' -print -quit 2>/dev/null)" ]] || exit 1
+mapfile -d '' -t weights < <(
+    find "$cache/snapshots" \( -name '*.safetensors' -o -name '*.bin' \) -print0 2>/dev/null
+)
+((${#weights[@]} > 0)) || exit 1
+for weight in "${weights[@]}"; do
+    [[ -L "$weight" ]] || exit 1
+    target="$(realpath -e -- "$weight")" || exit 1
+    [[ -f "$target" && "$target" == "$blobs/"* ]] || exit 1
+done
+EOF
+)"
+    printf -v check 'bash -c %q _ %q' "$script" "$cache"
     spark_node_run "$host" "$check"
 }
 

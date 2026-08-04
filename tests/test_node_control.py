@@ -15,19 +15,24 @@ from helpers import REPO_ROOT
 BIN = Path(REPO_ROOT) / "bin"
 
 
-def create_hf_cache(home: Path, model: str) -> tuple[Path, Path]:
+def create_hf_cache(home: Path, model: str) -> tuple[list[Path], list[Path]]:
     """Create the symlinked layout emitted by the Hugging Face Hub cache."""
     model_cache = (
         home / ".cache/huggingface/hub" / f"models--{model.replace('/', '--')}"
     )
-    blob = model_cache / "blobs/payload"
     snapshot = model_cache / "snapshots/revision"
-    blob.parent.mkdir(parents=True)
+    blobs_dir = model_cache / "blobs"
+    blobs_dir.mkdir(parents=True)
     snapshot.mkdir(parents=True)
-    blob.write_text("x")
-    weight = snapshot / "weights.safetensors"
-    weight.symlink_to(Path("../../blobs") / blob.name)
-    return weight, blob
+    weights = [
+        snapshot / "model-00001-of-00002.safetensors",
+        snapshot / "model-00002-of-00002.bin",
+    ]
+    blobs = [blobs_dir / "payload-1", blobs_dir / "payload-2"]
+    for weight, blob in zip(weights, blobs, strict=True):
+        blob.write_text("x")
+        weight.symlink_to(Path("../../blobs") / blob.name)
+    return weights, blobs
 
 
 @pytest.fixture
@@ -69,7 +74,10 @@ def sandbox(tmp_path):
             [[ "$*" == *"cat >"* && "${FAIL_TRANSFER:-0}" == 1 ]] && exit 1
             [[ "$*" == *"spark-train.pid"* ]] && exit 1
             [[ "$*" == *"find "*"snapshots"* && "${REMOTE_CACHE_INCOMPLETE:-0}" == 1 ]] && exit 1
-            [[ "$*" == *"find "*"snapshots"* ]] && bash -c "${@: -1}" && exit $?
+            if [[ "$*" == *"find "*"snapshots"* ]]; then
+              bash -c "${@: -1}"
+              exit $?
+            fi
             [[ "$*" == *"MODEL_NAME=%s"* ]] && printf 'MODEL_NAME=nvidia/Qwen3-14B-FP4\nSERVED_MODEL_NAME=test\n'
             [[ "$*" == *"is-active"* ]] && exit 0
             [[ "$*" == *"systemctl show"* ]] && printf 'ActiveState=%s\\nSubState=%s\\nResult=%s\\nExecMainStatus=%s\\nNRestarts=%s\\n' "${SERVICE_ACTIVE:-active}" "${SERVICE_SUB:-running}" "${SERVICE_RESULT:-success}" "${SERVICE_STATUS:-0}" "${SERVICE_RESTARTS:-0}"
@@ -338,22 +346,41 @@ def test_node_serve_rejects_every_extra_argument(sandbox, extra):
     assert "systemctl" not in action_log(sandbox)
 
 
-@pytest.mark.parametrize("defect", ("metadata-only", "incomplete", "dangling"))
-def test_invalid_local_canonical_cache_fails_before_any_config_or_service_action(
-    sandbox, defect
+@pytest.mark.parametrize("target", ("alpha", "beta"))
+@pytest.mark.parametrize(
+    "defect",
+    (
+        "metadata-only",
+        "incomplete",
+        "valid-plus-dangling",
+        "out-of-cache",
+        "only-dangling",
+    ),
+)
+def test_invalid_canonical_cache_fails_before_any_config_or_service_action(
+    sandbox, target, defect
 ):
     model_cache = (
         Path(sandbox[1]["HOME"])
         / ".cache/huggingface/hub/models--nvidia--Qwen3-14B-FP4"
     )
-    blob = model_cache / "blobs/payload"
-    weight = model_cache / "snapshots/revision/weights.safetensors"
+    weights = sorted((model_cache / "snapshots/revision").iterdir())
+    blobs = sorted((model_cache / "blobs").iterdir())
     if defect == "metadata-only":
-        weight.unlink()
+        for weight in weights:
+            weight.unlink()
     elif defect == "incomplete":
         (model_cache / "blobs/partial.incomplete").write_text("partial")
+    elif defect == "valid-plus-dangling":
+        blobs[-1].unlink()
+    elif defect == "out-of-cache":
+        outside = Path(sandbox[1]["HOME"]) / "outside-weight.bin"
+        outside.write_text("outside")
+        weights[-1].unlink()
+        weights[-1].symlink_to(outside)
     else:
-        blob.unlink()
+        for blob in blobs:
+            blob.unlink()
     before = {
         path.name: path.read_bytes()
         for path in (
@@ -363,7 +390,7 @@ def test_invalid_local_canonical_cache_fails_before_any_config_or_service_action
         )
     }
     result = invoke(
-        sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4", "--node", "alpha"
+        sandbox, "spark-set-model", "nvidia/Qwen3-14B-FP4", "--node", target
     )
     assert result.returncode != 0
     assert "incomplete" in result.stderr
