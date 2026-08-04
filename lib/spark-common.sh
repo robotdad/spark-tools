@@ -343,6 +343,19 @@ spark_render_node_env() {
     } > "$output"
 }
 
+# Render the candidate used by spark-mode split. Existing scalar values are
+# deliberate operator overrides; omitted values fall back to profile defaults.
+spark_render_split_candidate() {
+    local source_file="$1" model="$2" output="$3"
+    local TP_SIZE="" MAX_MODEL_LEN="" GPU_MEM_UTIL="" SERVED_MODEL_NAME=""
+    if [[ -f "$source_file" ]]; then
+        # shellcheck source=/dev/null
+        source "$source_file"
+    fi
+    spark_render_node_env "$model" "$output" \
+        "$TP_SIZE" "$MAX_MODEL_LEN" "$GPU_MEM_UTIL" "$SERVED_MODEL_NAME"
+}
+
 # --- Dispatch ---
 # Routes to the correct backend script: backends/{mode}/{action}.sh
 spark_dispatch() {

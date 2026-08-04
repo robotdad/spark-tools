@@ -21,6 +21,7 @@ Key invariants tested:
 """
 
 import os
+import re
 
 import pytest
 from helpers import REPO_ROOT, parse_env_file
@@ -35,6 +36,9 @@ MODEL_ENV = os.path.join(CONFIG_DIR, "model.env.example")
 MONAD_ENV = os.path.join(CONFIG_DIR, "node.env.monad.example")
 DYAD_ENV = os.path.join(CONFIG_DIR, "node.env.dyad.example")
 GEMMA_PROFILE = os.path.join(REPO_ROOT, "profiles", "google--gemma-4-26B-A4B-it.env")
+MODEL_METADATA_PLAN = os.path.join(
+    REPO_ROOT, "docs", "plans", "vllm-provider-model-metadata.md"
+)
 
 ALL_CONFIG_FILES = [MODEL_ENV, MONAD_ENV, DYAD_ENV]
 
@@ -85,6 +89,20 @@ class TestGemmaProfile:
         assert "--attention-backend" not in config["VLLM_EXTRA_ARGS"]
         assert "--block-size" not in config["VLLM_EXTRA_ARGS"]
 
+    def test_provider_examples_do_not_advertise_beyond_deployed_context(self, config):
+        with open(MODEL_METADATA_PLAN) as plan_file:
+            plan = plan_file.read()
+        blocks = plan.split('"google/gemma-4-26B-A4B-it":')[1:]
+        advertised = [
+            int(re.search(r"context_window:\s*(\d+)", block).group(1))
+            for block in blocks
+        ]
+        deployed = int(config["PROFILE_DEFAULT_MAX_MODEL_LEN"])
+
+        assert len(advertised) == 2
+        assert all(context <= deployed for context in advertised)
+        assert advertised == [deployed, deployed]
+
 
 # ---------------------------------------------------------------------------
 # 2. node.env.monad.example — generic fallback resources (primary node)
@@ -111,12 +129,12 @@ class TestNodeEnvMonad:
     # Memory
 
     def test_gpu_mem_util_conservative(self, config):
-        """Moderate utilization leaves headroom for OS and side processes."""
-        assert config.get("GPU_MEM_UTIL") == "0.80"
+        """The generic template must not override profile memory defaults."""
+        assert "GPU_MEM_UTIL" not in config
 
     def test_max_model_len(self, config):
-        """131072 tokens is safe ceiling for 0.80 util + FP8 KV on GB10."""
-        assert config.get("MAX_MODEL_LEN") == "131072"
+        """The generic template must not override profile context defaults."""
+        assert "MAX_MODEL_LEN" not in config
 
     def test_has_no_model_compatibility_policy(self, config, raw):
         """Profiles own parsers, images, attention, and VLLM argument policy."""
@@ -209,15 +227,17 @@ class TestNodeEnvDyad:
 
     # Dyad vs monad differences
 
-    def test_dyad_has_higher_gpu_util_than_monad(self):
-        monad = parse_env_file(MONAD_ENV)
+    def test_dyad_has_higher_gpu_util_than_gemma_monad_profile(self):
+        gemma = parse_env_file(GEMMA_PROFILE)
         dyad = parse_env_file(DYAD_ENV)
-        assert float(dyad["GPU_MEM_UTIL"]) > float(monad["GPU_MEM_UTIL"])
+        assert float(dyad["GPU_MEM_UTIL"]) > float(
+            gemma["PROFILE_DEFAULT_GPU_MEM_UTIL"]
+        )
 
-    def test_dyad_has_longer_context_than_monad(self):
-        monad = parse_env_file(MONAD_ENV)
+    def test_dyad_has_longer_context_than_gemma_monad_profile(self):
+        gemma = parse_env_file(GEMMA_PROFILE)
         dyad = parse_env_file(DYAD_ENV)
-        assert int(dyad["MAX_MODEL_LEN"]) > int(monad["MAX_MODEL_LEN"])
+        assert int(dyad["MAX_MODEL_LEN"]) > int(gemma["PROFILE_DEFAULT_MAX_MODEL_LEN"])
 
     def test_dyad_has_model_specific_extra_args(self):
         """The dyad fallback remains a model-specific example; monad is generic."""
@@ -391,12 +411,16 @@ class TestCrossFileInvariants:
         assert int(model_cfg["TP_SIZE"]) > int(monad_cfg["TP_SIZE"])
         assert int(model_cfg["TP_SIZE"]) > int(dyad_cfg["TP_SIZE"])
 
-    def test_dyad_has_higher_util_than_monad(self):
-        monad_cfg = parse_env_file(MONAD_ENV)
+    def test_dyad_has_higher_util_than_gemma_profile(self):
+        gemma_cfg = parse_env_file(GEMMA_PROFILE)
         dyad_cfg = parse_env_file(DYAD_ENV)
-        assert float(dyad_cfg["GPU_MEM_UTIL"]) > float(monad_cfg["GPU_MEM_UTIL"])
+        assert float(dyad_cfg["GPU_MEM_UTIL"]) > float(
+            gemma_cfg["PROFILE_DEFAULT_GPU_MEM_UTIL"]
+        )
 
-    def test_dyad_has_larger_context_than_monad(self):
-        monad_cfg = parse_env_file(MONAD_ENV)
+    def test_dyad_has_larger_context_than_gemma_profile(self):
+        gemma_cfg = parse_env_file(GEMMA_PROFILE)
         dyad_cfg = parse_env_file(DYAD_ENV)
-        assert int(dyad_cfg["MAX_MODEL_LEN"]) > int(monad_cfg["MAX_MODEL_LEN"])
+        assert int(dyad_cfg["MAX_MODEL_LEN"]) > int(
+            gemma_cfg["PROFILE_DEFAULT_MAX_MODEL_LEN"]
+        )

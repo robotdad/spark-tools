@@ -8,6 +8,56 @@ import textwrap
 from helpers import REPO_ROOT
 
 
+def _render_split_candidate(tmp_path, source_text):
+    source = tmp_path / "node.env.monad"
+    output = tmp_path / "candidate.env"
+    source.write_text(source_text)
+    command = (
+        f"source {Path(REPO_ROOT) / 'lib/spark-common.sh'}; "
+        f"spark_render_split_candidate {source} "
+        f"google/gemma-4-26B-A4B-it {output}"
+    )
+    result = subprocess.run(
+        ["bash", "-c", command],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    values = {}
+    for line in output.read_text().splitlines():
+        key, value = line.split("=", 1)
+        values[key] = value
+    return values
+
+
+def test_spark_mode_split_candidate_preserves_gemma_profile_defaults(tmp_path):
+    template = (
+        Path(REPO_ROOT) / "config/node.env.monad.example"
+    ).read_text()
+    candidate = _render_split_candidate(tmp_path, template)
+
+    assert candidate["TP_SIZE"] == "1"
+    assert candidate["GPU_MEM_UTIL"] == "0.70"
+    assert candidate["MAX_MODEL_LEN"] == "65536"
+    mode = (Path(REPO_ROOT) / "bin/spark-mode").read_text()
+    assert "spark_render_split_candidate" in mode
+
+
+def test_spark_mode_split_candidate_honors_deliberate_operator_overrides(tmp_path):
+    template = (
+        Path(REPO_ROOT) / "config/node.env.monad.example"
+    ).read_text()
+    candidate = _render_split_candidate(
+        tmp_path,
+        template + "\nGPU_MEM_UTIL=0.66\nMAX_MODEL_LEN=32768\n",
+    )
+
+    assert candidate["TP_SIZE"] == "1"
+    assert candidate["GPU_MEM_UTIL"] == "0.66"
+    assert candidate["MAX_MODEL_LEN"] == "32768"
+
+
 def test_spark_mode_split_installs_complete_durable_and_active_env_on_remote(tmp_path):
     local_config = tmp_path / "local config"
     remote_config = tmp_path / "remote config"

@@ -576,18 +576,8 @@ except: print('(parse error)')
             local _monad_candidate _dyad_candidate
             _monad_candidate="$(mktemp)"
             _dyad_candidate="$(mktemp)"
-            _render_split_candidate() {
-                local source_file="$1" model="$2" output="$3"
-                local TP_SIZE="" MAX_MODEL_LEN="" GPU_MEM_UTIL="" SERVED_MODEL_NAME=""
-                if [[ -f "$source_file" ]]; then
-                    # shellcheck source=/dev/null
-                    source "$source_file"
-                fi
-                spark_render_node_env "$model" "$output" \
-                    "$TP_SIZE" "$MAX_MODEL_LEN" "$GPU_MEM_UTIL" "$SERVED_MODEL_NAME"
-            }
-            _render_split_candidate "$_monad_node_env_file" "$_monad_model" "$_monad_candidate"
-            _render_split_candidate "$_dyad_node_env_file" "$_dyad_model" "$_dyad_candidate"
+            spark_render_split_candidate "$_monad_node_env_file" "$_monad_model" "$_monad_candidate"
+            spark_render_split_candidate "$_dyad_node_env_file" "$_dyad_model" "$_dyad_candidate"
 
             _HEAD_IP="$(_detect_head_ip)"
 

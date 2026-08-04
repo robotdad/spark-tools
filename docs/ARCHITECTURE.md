@@ -314,9 +314,11 @@ Controls what model runs and how it's configured:
 Loaded after `model.env` on each node. Any key here overrides the shared value.
 Primary use is split mode tuning:
 
-**`node.env.monad`** is a generic fallback resource template. It defines only
-TP=1 and a moderate resource envelope; it contains no image, parser, attention,
-block-size, or `VLLM_EXTRA_ARGS` policy.
+**`node.env.monad`** is a generic fallback resource template. It actively
+defines only TP=1; memory and context examples are commented out so profile
+defaults remain authoritative. Operators can deliberately uncomment those
+scalar examples to override a profile. The template contains no image, parser,
+attention, block-size, or `VLLM_EXTRA_ARGS` policy.
 
 For Gemma 4, `spark-set-model google/gemma-4-26B-A4B-it --node monad` renders a
 complete profile-backed environment with `GPU_MEM_UTIL=0.70`,

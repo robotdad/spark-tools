@@ -62,7 +62,7 @@ providers:
       model_overrides:
         "google/gemma-4-26B-A4B-it":
           display_name: "Gemma 4 26B (vision)"
-          context_window: 131072
+          context_window: 65536
           max_output_tokens: 32768
           capabilities: ["tools", "streaming", "vision", "local"]
         "Qwen/Qwen3.6-35B-A3B-FP8":
@@ -238,7 +238,7 @@ providers:
       model_overrides:
         "google/gemma-4-26B-A4B-it":
           display_name: "Gemma 4 26B"
-          context_window: 131072
+          context_window: 65536
           max_output_tokens: 32768
           capabilities: ["tools", "streaming", "vision", "local"]
         "Qwen/Qwen3.6-35B-A3B-FP8":
