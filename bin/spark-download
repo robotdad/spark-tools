@@ -117,14 +117,21 @@ try:
     if not any((snapshot / name).is_file() for name in metadata):
         fail()
 
-    weights = sorted(
-        path
-        for path in snapshot.rglob("*")
-        if path.name.endswith((".safetensors", ".bin"))
-    )
-    if not weights:
-        fail()
-    for weight in weights:
+    unsharded_names = {"model.safetensors", "pytorch_model.bin"}
+    index_formats = {
+        "model.safetensors.index.json": ("model-", ".safetensors"),
+        "pytorch_model.bin.index.json": ("pytorch_model-", ".bin"),
+    }
+
+    def is_numbered_shard(path: Path, prefix: str, suffix: str) -> bool:
+        name = path.name
+        if not name.startswith(prefix) or not name.endswith(suffix):
+            return False
+        middle = name[len(prefix) : -len(suffix)]
+        parts = middle.split("-of-")
+        return len(parts) == 2 and all(part.isdigit() and part for part in parts)
+
+    def validate_blob_link(weight: Path) -> None:
         if not weight.is_symlink():
             fail()
         target = weight.resolve(strict=True)
@@ -135,23 +142,32 @@ try:
         except ValueError:
             fail()
 
-    index_paths = [
+    recognized_candidates = [
         path
-        for path in (
-            snapshot / "model.safetensors.index.json",
-            snapshot / "pytorch_model.bin.index.json",
+        for path in snapshot.rglob("*")
+        if path.name in unsharded_names
+        or any(
+            is_numbered_shard(path, prefix, suffix)
+            for prefix, suffix in index_formats.values()
         )
-        if path.is_file()
     ]
+    for candidate in recognized_candidates:
+        validate_blob_link(candidate)
+
+    index_paths = {
+        name: snapshot / name
+        for name in index_formats
+        if (snapshot / name).is_file()
+    }
     if index_paths:
-        indexed_shards: set[str] = set()
-        for index_path in index_paths:
+        for index_name, index_path in index_paths.items():
             value = json.loads(index_path.read_text(encoding="utf-8"))
             if not isinstance(value, dict):
                 fail()
             weight_map = value.get("weight_map")
             if not isinstance(weight_map, dict) or not weight_map:
                 fail()
+            indexed_shards: set[str] = set()
             for key, shard in weight_map.items():
                 if not isinstance(key, str) or not key:
                     fail()
@@ -161,13 +177,20 @@ try:
                 if shard_path.is_absolute() or ".." in shard_path.parts:
                     fail()
                 indexed_shards.add(shard)
-        snapshot_weights = {
-            str(weight.relative_to(snapshot))
-            for weight in weights
-        }
-        if snapshot_weights != indexed_shards:
-            fail()
-    elif len(weights) != 1:
+                validate_blob_link(snapshot / shard_path)
+
+            prefix, suffix = index_formats[index_name]
+            format_shards = {
+                str(path.relative_to(snapshot))
+                for path in recognized_candidates
+                if is_numbered_shard(path, prefix, suffix)
+            }
+            if format_shards != indexed_shards:
+                fail()
+    elif not any(
+        candidate.name in unsharded_names
+        for candidate in recognized_candidates
+    ):
         fail()
 except (OSError, ValueError, TypeError, json.JSONDecodeError):
     fail()

@@ -303,7 +303,7 @@ def test_incomplete_cache_is_repaired_instead_of_skipped(sandbox):
             "empty-weight-map-key",
             '{"weight_map": {"": "model-00001-of-00002.safetensors"}}',
         ),
-        ("extra-unindexed-weight", None),
+        ("extra-indexed-shard", None),
         ("multiple-no-index-weights", None),
     ),
 )
@@ -317,10 +317,10 @@ def test_invalid_index_proof_is_incomplete_and_nonforce_repairs(
     index = snapshot / "model.safetensors.index.json"
     if index_value is not None:
         index.write_text(index_value)
-    elif kind == "extra-unindexed-weight":
-        blob = cache / "blobs/extra.safetensors"
+    elif kind == "extra-indexed-shard":
+        blob = cache / "blobs/model-00003-of-00003.safetensors"
         blob.write_text("extra")
-        (snapshot / "extra.safetensors").symlink_to("../../blobs/extra.safetensors")
+        (snapshot / blob.name).symlink_to(Path("../../blobs") / blob.name)
     else:
         index.unlink()
 
@@ -331,6 +331,59 @@ def test_invalid_index_proof_is_incomplete_and_nonforce_repairs(
     repaired = invoke(sandbox, MODEL, "--node", target)
     assert repaired.returncode == 0, repaired.stderr
     assert f"hf[{'local' if target == 'alpha' else 'remote'}] download" in log(sandbox)
+
+
+@pytest.mark.parametrize("target", ("alpha", "beta"))
+@pytest.mark.parametrize(
+    ("kind", "complete"),
+    (
+        ("dual-unsharded", True),
+        ("training-args-only", False),
+        ("indexed-with-alternate", True),
+        ("missing-indexed-with-alternate", False),
+        ("optimizer-only", False),
+    ),
+)
+def test_validator_recognizes_only_model_weight_artifacts(
+    sandbox, target, kind, complete
+):
+    home_key = "local_home" if target == "alpha" else "remote_home"
+    hf_key = "local_hf_home" if target == "alpha" else "remote_hf_home"
+    cache = create_complete_cache(sandbox[home_key], hf_home=sandbox[hf_key])
+    snapshot = cache / "snapshots/revision-1"
+
+    def add_weight(name):
+        blob = cache / "blobs" / name
+        blob.write_text(name)
+        (snapshot / name).symlink_to(Path("../../blobs") / name)
+
+    if kind in {"dual-unsharded", "training-args-only", "optimizer-only"}:
+        (snapshot / "model.safetensors.index.json").unlink()
+        for shard in snapshot.glob("model-*.safetensors"):
+            shard.unlink()
+    if kind == "dual-unsharded":
+        add_weight("model.safetensors")
+        add_weight("pytorch_model.bin")
+    elif kind == "training-args-only":
+        add_weight("training_args.bin")
+    elif kind == "indexed-with-alternate":
+        add_weight("pytorch_model.bin")
+    elif kind == "missing-indexed-with-alternate":
+        (snapshot / "model-00002-of-00002.safetensors").unlink()
+        add_weight("pytorch_model.bin")
+    else:
+        add_weight("optimizer.bin")
+
+    status = invoke(sandbox, "--status", MODEL, "--node", target, "--json")
+    assert status.returncode == (0 if complete else 1)
+    assert json.loads(status.stdout)["nodes"][0]["status"] == (
+        "COMPLETE" if complete else "INCOMPLETE"
+    )
+
+    result = invoke(sandbox, MODEL, "--node", target)
+    assert result.returncode == 0, result.stderr
+    hf_marker = f"hf[{'local' if target == 'alpha' else 'remote'}] download"
+    assert (hf_marker in log(sandbox)) is (not complete)
 
 
 def test_invalid_model_and_arbitrary_node_fail_before_ssh_or_path_use(sandbox):
