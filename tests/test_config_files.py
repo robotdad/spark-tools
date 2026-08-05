@@ -62,7 +62,7 @@ class TestAllFilesExist:
 
 
 # ---------------------------------------------------------------------------
-# Gemma 4 profile — conservative interactive monad defaults
+# Gemma 4 profile — native-context, low-concurrency monad defaults
 # ---------------------------------------------------------------------------
 
 
@@ -72,16 +72,16 @@ class TestGemmaProfile:
         assert os.path.isfile(GEMMA_PROFILE), f"Must exist: {GEMMA_PROFILE}"
         return parse_env_file(GEMMA_PROFILE)
 
-    def test_conservative_resource_defaults(self, config):
+    def test_full_context_host_safe_resource_defaults(self, config):
         assert config["PROFILE_DEFAULT_TP_SIZE"] == "1"
-        assert config["PROFILE_DEFAULT_GPU_MEM_UTIL"] == "0.70"
-        assert config["PROFILE_DEFAULT_MAX_MODEL_LEN"] == "65536"
+        assert config["PROFILE_DEFAULT_GPU_MEM_UTIL"] == "0.56"
+        assert config["PROFILE_DEFAULT_MAX_MODEL_LEN"] == "262144"
 
     def test_complete_gemma_compatibility_arguments(self, config):
         assert config["VLLM_EXTRA_ARGS"] == (
             "--enable-prefix-caching --kv-cache-dtype fp8 "
             "--enable-auto-tool-choice --tool-call-parser gemma4 "
-            "--max-num-batched-tokens 4096 --max-num-seqs 16 "
+            "--max-num-batched-tokens 4096 --max-num-seqs 2 "
             "--trust-remote-code"
         )
 
@@ -89,7 +89,7 @@ class TestGemmaProfile:
         assert "--attention-backend" not in config["VLLM_EXTRA_ARGS"]
         assert "--block-size" not in config["VLLM_EXTRA_ARGS"]
 
-    def test_provider_examples_do_not_advertise_beyond_deployed_context(self, config):
+    def test_provider_examples_match_the_deployed_context_exactly(self, config):
         with open(MODEL_METADATA_PLAN) as plan_file:
             plan = plan_file.read()
         blocks = plan.split('"google/gemma-4-26B-A4B-it":')[1:]
@@ -99,9 +99,8 @@ class TestGemmaProfile:
         ]
         deployed = int(config["PROFILE_DEFAULT_MAX_MODEL_LEN"])
 
-        assert len(advertised) == 2
-        assert all(context <= deployed for context in advertised)
-        assert advertised == [deployed, deployed]
+        assert deployed == 262144
+        assert advertised == [deployed, deployed] == [262144, 262144]
 
 
 # ---------------------------------------------------------------------------
@@ -234,10 +233,14 @@ class TestNodeEnvDyad:
             gemma["PROFILE_DEFAULT_GPU_MEM_UTIL"]
         )
 
-    def test_dyad_has_longer_context_than_gemma_monad_profile(self):
+    def test_dyad_and_gemma_profiles_both_advertise_full_native_context(self):
         gemma = parse_env_file(GEMMA_PROFILE)
         dyad = parse_env_file(DYAD_ENV)
-        assert int(dyad["MAX_MODEL_LEN"]) > int(gemma["PROFILE_DEFAULT_MAX_MODEL_LEN"])
+        assert (
+            int(dyad["MAX_MODEL_LEN"])
+            == int(gemma["PROFILE_DEFAULT_MAX_MODEL_LEN"])
+            == 262144
+        )
 
     def test_dyad_has_model_specific_extra_args(self):
         """The dyad fallback remains a model-specific example; monad is generic."""
@@ -418,9 +421,11 @@ class TestCrossFileInvariants:
             gemma_cfg["PROFILE_DEFAULT_GPU_MEM_UTIL"]
         )
 
-    def test_dyad_has_larger_context_than_gemma_profile(self):
+    def test_dyad_and_gemma_profiles_both_use_full_native_context(self):
         gemma_cfg = parse_env_file(GEMMA_PROFILE)
         dyad_cfg = parse_env_file(DYAD_ENV)
-        assert int(dyad_cfg["MAX_MODEL_LEN"]) > int(
-            gemma_cfg["PROFILE_DEFAULT_MAX_MODEL_LEN"]
+        assert (
+            int(dyad_cfg["MAX_MODEL_LEN"])
+            == int(gemma_cfg["PROFILE_DEFAULT_MAX_MODEL_LEN"])
+            == 262144
         )

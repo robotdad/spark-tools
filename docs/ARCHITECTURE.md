@@ -321,10 +321,14 @@ scalar examples to override a profile. The template contains no image, parser,
 attention, block-size, or `VLLM_EXTRA_ARGS` policy.
 
 For Gemma 4, `spark-set-model google/gemma-4-26B-A4B-it --node monad` renders a
-complete profile-backed environment with `GPU_MEM_UTIL=0.70`,
-`MAX_MODEL_LEN=65536`, and `--max-num-seqs 16`. These are an initial 64K,
-interactive profile that retains headroom for monad's OS and concurrent
-interactive workloads. Increase them only after measuring stable headroom.
+complete profile-backed environment with `GPU_MEM_UTIL=0.56`,
+`MAX_MODEL_LEN=262144`, and `--max-num-seqs 2`. Gemma's native context is 256K;
+low concurrency preserves that capability. `MAX_MODEL_LEN` is not the
+host-memory control: the 0.70 trial allocated 48.50 GiB of model weights and
+38.31 GiB of KV cache, grew swap by 7.42 GB, and logged four NVRM allocation
+failures. The 0.56 configuration is an unvalidated follow-up hypothesis. It
+must pass full-context KV capacity, service/chat/tool health, no-swap-growth,
+and no-NVRM-failure acceptance gates before it is described as production.
 
 **`node.env.dyad`** (aggressive profile — dyad is dedicated compute):
 - `GPU_MEM_UTIL=0.90`, `MAX_MODEL_LEN=262144`, `--max-num-seqs 32`

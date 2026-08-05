@@ -53,24 +53,36 @@ When switching between NGC and Docker Hub images, the systemd service file
 | **attention-backend** | *omit* (auto-select) | `--attention-backend flashinfer` crashes: `head_size not supported`. vLLM auto-selects `TRITON_ATTN` which works. |
 | **block-size** | *omit* | `--block-size 128` crashes with Mamba cache alignment errors on hybrid architectures. |
 | **max-num-batched-tokens** | 4096 | Default 2048 is too small for MoE prefill. |
-| **max-num-seqs** | 16 | Initial interactive cap. It limits concurrent KV-cache demand while monad also runs the OS and interactive workloads. |
-| **GPU memory utilization** | 0.70 | Conservative initial monad allocation, preserving headroom during the attended first start. |
-| **MAX_MODEL_LEN** | 65536 | Initial 64K cap. Raise only after measuring stable memory headroom under real use. |
+| **max-num-seqs** | 2 | Low concurrency preserves one full native-context request rather than oversubscribing unified memory. |
+| **GPU memory utilization** | 0.56 | Follow-up hypothesis after the 0.70 allocation failure. Not yet validated as production state. |
+| **MAX_MODEL_LEN** | 262144 | Gemma 4's native 256K context. This is a request limit, not the host-memory control. |
 | **kv-cache-dtype** | fp8 | Works. Warning about uncalibrated scales is cosmetic. |
 | **Weight format** | BF16 (49 GB) | No working NVFP4 MoE variant as of April 2026 (vLLM issue #39000). |
 | **Load time** | ~7 min | 49 GB BF16 on GB10 unified memory. |
 | **Capabilities** | Multimodal (text + image), 256K native ctx | Vision via `--mm-processor-kwargs '{"max_soft_tokens": 560}'` for OCR quality. |
 
-The profile renders this complete node-local environment for the conservative initial deployment:
+The profile renders this complete node-local environment for the full-context,
+low-concurrency follow-up:
 ```
 TP_SIZE=1
-GPU_MEM_UTIL=0.70
-MAX_MODEL_LEN=65536
-VLLM_EXTRA_ARGS="--enable-prefix-caching --kv-cache-dtype fp8 --enable-auto-tool-choice --tool-call-parser gemma4 --max-num-batched-tokens 4096 --max-num-seqs 16 --trust-remote-code"
+GPU_MEM_UTIL=0.56
+MAX_MODEL_LEN=262144
+VLLM_EXTRA_ARGS="--enable-prefix-caching --kv-cache-dtype fp8 --enable-auto-tool-choice --tool-call-parser gemma4 --max-num-batched-tokens 4096 --max-num-seqs 2 --trust-remote-code"
 ```
 
-Start it through the public control plane, not by editing node environments or
-restarting systemd directly:
+Gemma natively supports 256K tokens. `MAX_MODEL_LEN` caps request context but
+does not cap vLLM's total host-memory use: vLLM can allocate available budget
+to KV cache. In the 0.70 trial, vLLM reported 48.50 GiB for model weights and
+38.31 GiB for KV cache. The host used 7.42 GB of swap and logged four NVRM
+allocation failures. The 0.56 profile is therefore a measured follow-up
+hypothesis, not validated production state.
+
+Do not call the profile production-ready until a controlled activation proves
+all of these acceptance gates: vLLM reports KV capacity at or above 262144
+tokens, the service and chat/tool paths are healthy, host memory retains
+acceptable headroom without swap growth, and no NVRM allocation failure is
+logged. Start the trial through the public control plane, not by editing node
+environments or restarting systemd directly:
 ```
 spark-set-model google/gemma-4-26B-A4B-it --node monad
 ```

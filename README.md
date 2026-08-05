@@ -133,3 +133,9 @@ spark-set-model --rollback 20260804T120000Z-dyad-1234 --node dyad
 ```
 
 Commands without `--node` retain their existing whole-topology behavior.
+
+The Gemma 4 node profile targets its native 256K context with
+`GPU_MEM_UTIL=0.56` and `--max-num-seqs 2`. This is a low-concurrency,
+full-context follow-up hypothesis, not a statement of validated production
+state. See [`docs/MODEL-NOTES.md`](docs/MODEL-NOTES.md) for the measured 0.70
+trial failure and the acceptance gates before activation.

@@ -50,13 +50,13 @@ def _render_split_candidate(tmp_path, source_text):
     return values
 
 
-def test_spark_mode_split_candidate_preserves_gemma_profile_defaults(tmp_path):
+def test_spark_mode_split_candidate_renders_exact_full_context_gemma_defaults(tmp_path):
     template = (Path(REPO_ROOT) / "config/node.env.monad.example").read_text()
     candidate = _render_split_candidate(tmp_path, template)
 
     assert candidate["TP_SIZE"] == "1"
-    assert candidate["GPU_MEM_UTIL"] == "0.70"
-    assert candidate["MAX_MODEL_LEN"] == "65536"
+    assert candidate["GPU_MEM_UTIL"] == "0.56"
+    assert candidate["MAX_MODEL_LEN"] == "262144"
     mode = (Path(REPO_ROOT) / "bin/spark-mode").read_text()
     assert "spark_render_split_candidate" in mode
 

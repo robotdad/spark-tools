@@ -27,9 +27,9 @@ ModelInfo(
 Every model gets identical metadata. That's wrong, and it gets more wrong as you
 serve heterogeneous models behind a single proxy:
 
-| Model | Real ctx (deployed) | Vision | Reasoning | Coding |
+| Model | Profile ctx (configured) | Vision | Reasoning | Coding |
 |---|---|---|---|---|
-| `google/gemma-4-26B-A4B-it` | 64K (monad) | yes | limited | good |
+| `google/gemma-4-26B-A4B-it` | 262K (monad profile) | yes | limited | good |
 | `Qwen/Qwen3.6-35B-A3B-FP8` | 262K (dyad) | no | strong | best-in-class |
 
 When Amplifier's routing matrix asks "which model can handle a 200K-token vision
@@ -62,7 +62,7 @@ providers:
       model_overrides:
         "google/gemma-4-26B-A4B-it":
           display_name: "Gemma 4 26B (vision)"
-          context_window: 65536
+          context_window: 262144
           max_output_tokens: 32768
           capabilities: ["tools", "streaming", "vision", "local"]
         "Qwen/Qwen3.6-35B-A3B-FP8":
@@ -176,8 +176,9 @@ PROFILE_TOOL_CALL_PARSER="qwen3_coder"
 
 **Required for phase 3 generation:**
 - `PROFILE_DISPLAY_NAME` — human-readable
-- `PROFILE_CONTEXT_WINDOW` — integer; the *deployed* max, may be lower than the
-  model's theoretical max (e.g. 64K on monad even though Gemma 4 supports 256K)
+- `PROFILE_CONTEXT_WINDOW` — integer; the profile's effective request maximum.
+  Gemma 4's full native 256K context is `262144`; metadata must not advertise a
+  different value from `PROFILE_DEFAULT_MAX_MODEL_LEN`.
 - `PROFILE_MAX_OUTPUT_TOKENS` — integer
 - `PROFILE_CAPABILITIES` — comma-separated list, no spaces. Standard tags:
   `tools`, `streaming`, `reasoning`, `vision`, `coding`, `local`. Routing matrix
@@ -238,7 +239,7 @@ providers:
       model_overrides:
         "google/gemma-4-26B-A4B-it":
           display_name: "Gemma 4 26B"
-          context_window: 65536
+          context_window: 262144
           max_output_tokens: 32768
           capabilities: ["tools", "streaming", "vision", "local"]
         "Qwen/Qwen3.6-35B-A3B-FP8":
