@@ -134,6 +134,22 @@ spark-set-model --rollback 20260804T120000Z-dyad-1234 --node dyad
 
 Commands without `--node` retain their existing whole-topology behavior.
 
+## Model downloads
+
+`spark-download` is a blocking foreground operation. It returns success only
+after every target has a complete, validated Hugging Face cache, and propagates
+an `hf download` failure directly:
+
+```bash
+spark-download nvidia/Gemma-4-26B-A4B-NVFP4 --node monad
+spark-download --status nvidia/Gemma-4-26B-A4B-NVFP4 --node monad --json
+```
+
+`--status` is read-only and reports only `COMPLETE`, `INCOMPLETE`, or
+`NOT_FOUND`. Local downloads inherit the caller's Hugging Face environment.
+Remote downloads use the remote host's existing Hugging Face authentication;
+authenticate on that host before requesting a gated model.
+
 The recommended monad full-context Gemma profile is the official public
 Blackwell checkpoint `nvidia/Gemma-4-26B-A4B-NVFP4`. Its 17.50 GiB NVFP4
 weights use `GPU_MEM_UTIL=0.50` and `--max-num-seqs 2` to target the native
