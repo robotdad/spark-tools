@@ -82,56 +82,121 @@ total="$(find -L "$cache" -type f 2>/dev/null | wc -l | tr -d ' ')"
 incomplete="$(find "$cache" -name '*.incomplete' -print -quit 2>/dev/null | wc -l | tr -d ' ')"
 size="$(du -sh "$cache" 2>/dev/null | awk '{print $1}' || echo '?')"
 valid=false
-refs="$cache/refs/main"
-if [[ -f "$refs" && "$incomplete" == 0 ]]; then
-    revision="$(tr -d '\r\n' < "$refs")"
-    snapshot="$cache/snapshots/$revision"
-    blobs="$(realpath -e -- "$cache/blobs" 2>/dev/null || true)"
-    if [[ -n "$revision" && -d "$snapshot" && -d "$blobs" ]] \
-        && [[ -f "$snapshot/config.json" ]] \
-        && { [[ -f "$snapshot/tokenizer.json" ]] || [[ -f "$snapshot/tokenizer_config.json" ]] || [[ -f "$snapshot/processor_config.json" ]] || [[ -f "$snapshot/preprocessor_config.json" ]]; }; then
-        valid=true
-        mapfile -d '' -t weights < <(find "$snapshot" \( -name '*.safetensors' -o -name '*.bin' \) -print0 2>/dev/null)
-        ((${#weights[@]} > 0)) || valid=false
-        for weight in "${weights[@]}"; do
-            [[ -L "$weight" ]] || { valid=false; break; }
-            target="$(realpath -e -- "$weight" 2>/dev/null || true)"
-            [[ -f "$target" && "$target" == "$blobs/"* ]] || { valid=false; break; }
-        done
-        for index in "$snapshot/model.safetensors.index.json" "$snapshot/pytorch_model.bin.index.json"; do
-            [[ -f "$index" ]] || continue
-            while IFS= read -r shard; do
-                [[ -n "$shard" && "$shard" != /* && "$shard" != *".."* ]] || { valid=false; break 2; }
-                weight="$snapshot/$shard"
-                [[ -L "$weight" ]] || { valid=false; break 2; }
-                target="$(realpath -e -- "$weight" 2>/dev/null || true)"
-                [[ -f "$target" && "$target" == "$blobs/"* ]] || { valid=false; break 2; }
-            done < <(python3 - "$index" <<'PY'
+if python3 - "$cache" <<'PY'
 import json
 import sys
+from pathlib import Path
 
-with open(sys.argv[1], encoding="utf-8") as source:
-    weight_map = json.load(source).get("weight_map", {})
-if not isinstance(weight_map, dict):
+
+def fail() -> None:
     raise SystemExit(1)
-for shard in weight_map.values():
-    if not isinstance(shard, str):
-        raise SystemExit(1)
-    print(shard)
+
+
+try:
+    cache = Path(sys.argv[1])
+    blobs = (cache / "blobs").resolve(strict=True)
+    if not blobs.is_dir() or any(cache.rglob("*.incomplete")):
+        fail()
+
+    refs = cache / "refs/main"
+    if not refs.is_file():
+        fail()
+    revision = refs.read_text(encoding="utf-8").strip()
+    if not revision or Path(revision).is_absolute() or ".." in Path(revision).parts:
+        fail()
+    snapshot = cache / "snapshots" / revision
+    if not snapshot.is_dir() or not (snapshot / "config.json").is_file():
+        fail()
+
+    metadata = (
+        "tokenizer.json",
+        "tokenizer_config.json",
+        "processor_config.json",
+        "preprocessor_config.json",
+    )
+    if not any((snapshot / name).is_file() for name in metadata):
+        fail()
+
+    weights = sorted(
+        path
+        for path in snapshot.rglob("*")
+        if path.name.endswith((".safetensors", ".bin"))
+    )
+    if not weights:
+        fail()
+    for weight in weights:
+        if not weight.is_symlink():
+            fail()
+        target = weight.resolve(strict=True)
+        if not target.is_file():
+            fail()
+        try:
+            target.relative_to(blobs)
+        except ValueError:
+            fail()
+
+    index_paths = [
+        path
+        for path in (
+            snapshot / "model.safetensors.index.json",
+            snapshot / "pytorch_model.bin.index.json",
+        )
+        if path.is_file()
+    ]
+    if index_paths:
+        indexed_shards: set[str] = set()
+        for index_path in index_paths:
+            value = json.loads(index_path.read_text(encoding="utf-8"))
+            if not isinstance(value, dict):
+                fail()
+            weight_map = value.get("weight_map")
+            if not isinstance(weight_map, dict) or not weight_map:
+                fail()
+            for key, shard in weight_map.items():
+                if not isinstance(key, str) or not key:
+                    fail()
+                if not isinstance(shard, str) or not shard:
+                    fail()
+                shard_path = Path(shard)
+                if shard_path.is_absolute() or ".." in shard_path.parts:
+                    fail()
+                indexed_shards.add(shard)
+        snapshot_weights = {
+            str(weight.relative_to(snapshot))
+            for weight in weights
+        }
+        if snapshot_weights != indexed_shards:
+            fail()
+    elif len(weights) != 1:
+        fail()
+except (OSError, ValueError, TypeError, json.JSONDecodeError):
+    fail()
 PY
-)
-        done
-    fi
+then
+    valid=true
 fi
 [[ "$valid" == true ]] && status=COMPLETE || status=INCOMPLETE
 printf '%s|%s|%s|%s|%s\n' "$status" "$total" "$incomplete" "$size" "$cache"
 EOF
 )"
 
+run_target() {
+    local node="$1"
+    shift
+    if spark_node_is_local "$node"; then
+        spark_node_run "$node" "$@"
+    else
+        (
+            unset HF_TOKEN
+            spark_node_run "$node" "$@"
+        )
+    fi
+}
+
 cache_status() {
     local node="$1" command
     printf -v command 'bash -c %q _ %q' "$CACHE_STATUS_SCRIPT" "$MODEL"
-    spark_node_run "$node" "$command"
+    run_target "$node" "$command"
 }
 
 DOWNLOAD_SCRIPT="$(cat <<'EOF'
@@ -156,7 +221,7 @@ EOF
 run_download() {
     local node="$1" command
     printf -v command 'bash -c %q _ %q %q' "$DOWNLOAD_SCRIPT" "$MODEL" "$FORCE"
-    spark_node_run "$node" "$command"
+    run_target "$node" "$command"
 }
 
 json_quote() {

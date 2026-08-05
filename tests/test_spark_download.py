@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import textwrap
+from base64 import b64encode
 from pathlib import Path
 
 import pytest
@@ -76,10 +77,11 @@ def sandbox(tmp_path: Path):
     (config / "model.env").write_text(f"MODEL_NAME={MODEL}\n")
 
     hf = textwrap.dedent(
-        r"""\
+        r"""
         #!/usr/bin/env bash
         set -eu
         printf 'hf[%s] %s\n' "${HOST_ROLE:-local}" "$*" >> "$SPARK_TEST_LOG"
+        printf 'hf-token[%s]=%s\n' "${HOST_ROLE:-local}" "${HF_TOKEN:-<unset>}" >> "$SPARK_TEST_LOG"
         if [[ "${HF_EXIT:-0}" != 0 ]]; then
           exit "$HF_EXIT"
         fi
@@ -97,6 +99,7 @@ def sandbox(tmp_path: Path):
         [[ -n "${hub:-}" ]]
         cache="$hub/models--${model//\//--}"
         if [[ "${HF_NO_PAYLOAD:-0}" == 1 ]]; then exit 0; fi
+        rm -rf "$cache/snapshots/revision-1"
         mkdir -p "$cache/blobs" "$cache/snapshots/revision-1" "$cache/refs"
         printf 'revision-1\n' > "$cache/refs/main"
         for name in config.json tokenizer_config.json model-00001-of-00002.safetensors model-00002-of-00002.safetensors; do
@@ -107,7 +110,7 @@ def sandbox(tmp_path: Path):
         {"weight_map":{"a":"model-00001-of-00002.safetensors","b":"model-00002-of-00002.safetensors"}}
         JSON
         """
-    )
+    ).lstrip()
     for path in (fake_bin / "hf", remote_local_bin / "hf"):
         path.write_text(hf)
         path.chmod(0o755)
@@ -118,11 +121,13 @@ def sandbox(tmp_path: Path):
             """\
             #!/usr/bin/env bash
             set -eu
+            printf 'ssh-token=%s\n' "${HF_TOKEN:-<unset>}" >> "$SPARK_TEST_LOG"
             printf 'ssh %s\n' "$*" >> "$SPARK_TEST_LOG"
             command="${@: -1}"
             if [[ "${SSH_FAIL:-0}" == 1 ]]; then exit 255; fi
             PATH="$REMOTE_PATH" HOME="$REMOTE_HOME" HF_HOME="$REMOTE_HF_HOME" \
-              HOST_ROLE=remote SPARK_TEST_LOG="$SPARK_TEST_LOG" bash -c "$command"
+              HF_TOKEN="$REMOTE_TARGET_HF_TOKEN" HOST_ROLE=remote \
+              SPARK_TEST_LOG="$SPARK_TEST_LOG" bash -c "$command"
             """
         )
     )
@@ -138,6 +143,7 @@ def sandbox(tmp_path: Path):
         "REMOTE_HOME": str(remote_home),
         "REMOTE_HF_HOME": str(remote_hf_home),
         "REMOTE_PATH": "/usr/bin:/bin",
+        "REMOTE_TARGET_HF_TOKEN": "remote-independent-credential",
         "HF_TOKEN": "controller-secret-must-not-leak",
     }
     return {
@@ -171,6 +177,7 @@ def test_foreground_download_uses_target_hf_and_validates_local_payload(sandbox)
     assert result.returncode == 0, result.stderr
     assert "COMPLETE" in result.stdout
     assert "hf[local] download org/model-1.2 --cache-dir" in log(sandbox)
+    assert "hf-token[local]=controller-secret-must-not-leak" in log(sandbox)
     assert cache_path(sandbox["local_home"], hf_home=sandbox["local_hf_home"]).is_dir()
 
 
@@ -182,11 +189,28 @@ def test_remote_download_uses_remote_fallback_without_forwarding_controller_toke
     assert result.returncode == 0, result.stderr
     commands = log(sandbox)
     assert "hf[remote] download org/model-1.2 --cache-dir" in commands
-    assert "controller-secret-must-not-leak" not in commands
-    assert "HF_TOKEN" not in commands
+    encoded = b64encode(sandbox["env"]["HF_TOKEN"].encode()).decode()
+    assert sandbox["env"]["HF_TOKEN"] not in commands
+    assert encoded not in commands
+    assert "ssh-token=<unset>" in commands
+    assert "hf-token[remote]=remote-independent-credential" in commands
     assert cache_path(
         sandbox["remote_home"], hf_home=sandbox["remote_hf_home"]
     ).is_dir()
+
+
+def test_remote_status_removes_controller_token_from_ssh_transport(sandbox):
+    create_complete_cache(sandbox["remote_home"], hf_home=sandbox["remote_hf_home"])
+
+    result = invoke(sandbox, "--status", MODEL, "--node", "beta", "--json")
+
+    assert result.returncode == 0, result.stderr
+    commands = log(sandbox)
+    encoded = b64encode(sandbox["env"]["HF_TOKEN"].encode()).decode()
+    assert sandbox["env"]["HF_TOKEN"] not in commands
+    assert encoded not in commands
+    assert "ssh-token=<unset>" in commands
+    assert "hf[remote]" not in commands
 
 
 def test_non_force_skips_only_a_strictly_complete_cache_and_force_runs_hf(sandbox):
@@ -265,6 +289,48 @@ def test_incomplete_cache_is_repaired_instead_of_skipped(sandbox):
     checked = invoke(sandbox, "--status", MODEL, "--node", "alpha", "--json")
     assert checked.returncode == 0
     assert json.loads(checked.stdout)["nodes"][0]["status"] == "COMPLETE"
+
+
+@pytest.mark.parametrize("target", ("alpha", "beta"))
+@pytest.mark.parametrize(
+    ("kind", "index_value"),
+    (
+        ("malformed-json", "{"),
+        ("non-object-json", "[]"),
+        ("empty-weight-map", '{"weight_map": {}}'),
+        ("invalid-weight-map", '{"weight_map": {"a": 7}}'),
+        (
+            "empty-weight-map-key",
+            '{"weight_map": {"": "model-00001-of-00002.safetensors"}}',
+        ),
+        ("extra-unindexed-weight", None),
+        ("multiple-no-index-weights", None),
+    ),
+)
+def test_invalid_index_proof_is_incomplete_and_nonforce_repairs(
+    sandbox, target, kind, index_value
+):
+    home_key = "local_home" if target == "alpha" else "remote_home"
+    hf_key = "local_hf_home" if target == "alpha" else "remote_hf_home"
+    cache = create_complete_cache(sandbox[home_key], hf_home=sandbox[hf_key])
+    snapshot = cache / "snapshots/revision-1"
+    index = snapshot / "model.safetensors.index.json"
+    if index_value is not None:
+        index.write_text(index_value)
+    elif kind == "extra-unindexed-weight":
+        blob = cache / "blobs/extra.safetensors"
+        blob.write_text("extra")
+        (snapshot / "extra.safetensors").symlink_to("../../blobs/extra.safetensors")
+    else:
+        index.unlink()
+
+    status = invoke(sandbox, "--status", MODEL, "--node", target, "--json")
+    assert status.returncode == 1
+    assert json.loads(status.stdout)["nodes"][0]["status"] == "INCOMPLETE"
+
+    repaired = invoke(sandbox, MODEL, "--node", target)
+    assert repaired.returncode == 0, repaired.stderr
+    assert f"hf[{'local' if target == 'alpha' else 'remote'}] download" in log(sandbox)
 
 
 def test_invalid_model_and_arbitrary_node_fail_before_ssh_or_path_use(sandbox):
