@@ -119,8 +119,8 @@ try:
 
     unsharded_names = {"model.safetensors", "pytorch_model.bin"}
     index_names = {
-        "model.safetensors.index.json",
-        "pytorch_model.bin.index.json",
+        "model.safetensors.index.json": ".safetensors",
+        "pytorch_model.bin.index.json": ".bin",
     }
 
     def validate_blob_link(weight: Path) -> None:
@@ -135,9 +135,9 @@ try:
             fail()
 
     recognized_candidates = [
-        path
-        for path in snapshot.rglob("*")
-        if path.name in unsharded_names
+        snapshot / name
+        for name in unsharded_names
+        if (snapshot / name).is_symlink() or (snapshot / name).exists()
     ]
     for candidate in recognized_candidates:
         validate_blob_link(candidate)
@@ -162,7 +162,13 @@ try:
                 if not isinstance(shard, str) or not shard:
                     fail()
                 shard_path = Path(shard)
-                if shard_path.is_absolute() or ".." in shard_path.parts:
+                expected_suffix = index_names[index_name]
+                if (
+                    shard_path.is_absolute()
+                    or ".." in shard_path.parts
+                    or len(shard_path.parts) != 1
+                    or not shard.endswith(expected_suffix)
+                ):
                     fail()
                 indexed_shards.add(shard)
                 validate_blob_link(snapshot / shard_path)

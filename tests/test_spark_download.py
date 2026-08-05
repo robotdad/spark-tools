@@ -406,6 +406,57 @@ def test_validator_recognizes_only_model_weight_artifacts(
     assert (hf_marker in log(sandbox)) is (not complete)
 
 
+@pytest.mark.parametrize("target", ("alpha", "beta"))
+@pytest.mark.parametrize(
+    "kind",
+    (
+        "nested-unsharded",
+        "safetensors-index-config",
+        "safetensors-index-bin",
+        "pytorch-index-safetensors",
+    ),
+)
+def test_validator_binds_artifacts_to_root_and_index_family(sandbox, target, kind):
+    home_key = "local_home" if target == "alpha" else "remote_home"
+    hf_key = "local_hf_home" if target == "alpha" else "remote_hf_home"
+    cache = create_complete_cache(sandbox[home_key], hf_home=sandbox[hf_key])
+    snapshot = cache / "snapshots/revision-1"
+    index = snapshot / "model.safetensors.index.json"
+
+    def add_weight(relative):
+        blob = cache / "blobs" / relative.name
+        blob.write_text(relative.name)
+        relative.parent.mkdir(parents=True, exist_ok=True)
+        relative.symlink_to(Path("../../blobs") / blob.name)
+
+    if kind == "nested-unsharded":
+        index.unlink()
+        for shard in snapshot.glob("model-*.safetensors"):
+            shard.unlink()
+        nested = snapshot / "export/model.safetensors"
+        blob = cache / "blobs/nested-model"
+        blob.write_text("nested")
+        nested.parent.mkdir()
+        nested.symlink_to("../../blobs/nested-model")
+    elif kind == "safetensors-index-config":
+        index.write_text(json.dumps({"weight_map": {"a": "config.json"}}))
+    elif kind == "safetensors-index-bin":
+        add_weight(snapshot / "pytorch_model.bin")
+        index.write_text(json.dumps({"weight_map": {"a": "pytorch_model.bin"}}))
+    else:
+        (snapshot / "pytorch_model.bin.index.json").write_text(
+            json.dumps({"weight_map": {"a": "model-00001-of-00002.safetensors"}})
+        )
+
+    status = invoke(sandbox, "--status", MODEL, "--node", target, "--json")
+    assert status.returncode == 1
+    assert json.loads(status.stdout)["nodes"][0]["status"] == "INCOMPLETE"
+
+    repaired = invoke(sandbox, MODEL, "--node", target)
+    assert repaired.returncode == 0, repaired.stderr
+    assert f"hf[{'local' if target == 'alpha' else 'remote'}] download" in log(sandbox)
+
+
 def test_invalid_model_and_arbitrary_node_fail_before_ssh_or_path_use(sandbox):
     model = "org/model;touch bad"
     result = invoke(sandbox, model, "--node", "not-configured")
