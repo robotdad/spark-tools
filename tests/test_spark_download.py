@@ -303,7 +303,6 @@ def test_incomplete_cache_is_repaired_instead_of_skipped(sandbox):
             "empty-weight-map-key",
             '{"weight_map": {"": "model-00001-of-00002.safetensors"}}',
         ),
-        ("extra-indexed-shard", None),
         ("multiple-no-index-weights", None),
     ),
 )
@@ -317,10 +316,6 @@ def test_invalid_index_proof_is_incomplete_and_nonforce_repairs(
     index = snapshot / "model.safetensors.index.json"
     if index_value is not None:
         index.write_text(index_value)
-    elif kind == "extra-indexed-shard":
-        blob = cache / "blobs/model-00003-of-00003.safetensors"
-        blob.write_text("extra")
-        (snapshot / blob.name).symlink_to(Path("../../blobs") / blob.name)
     else:
         index.unlink()
 
@@ -342,6 +337,9 @@ def test_invalid_index_proof_is_incomplete_and_nonforce_repairs(
         ("indexed-with-alternate", True),
         ("missing-indexed-with-alternate", False),
         ("optimizer-only", False),
+        ("random-safetensors-only", False),
+        ("both-index-families", True),
+        ("indexed-with-unlisted-numbered-file", True),
     ),
 )
 def test_validator_recognizes_only_model_weight_artifacts(
@@ -357,7 +355,12 @@ def test_validator_recognizes_only_model_weight_artifacts(
         blob.write_text(name)
         (snapshot / name).symlink_to(Path("../../blobs") / name)
 
-    if kind in {"dual-unsharded", "training-args-only", "optimizer-only"}:
+    if kind in {
+        "dual-unsharded",
+        "training-args-only",
+        "optimizer-only",
+        "random-safetensors-only",
+    }:
         (snapshot / "model.safetensors.index.json").unlink()
         for shard in snapshot.glob("model-*.safetensors"):
             shard.unlink()
@@ -371,8 +374,25 @@ def test_validator_recognizes_only_model_weight_artifacts(
     elif kind == "missing-indexed-with-alternate":
         (snapshot / "model-00002-of-00002.safetensors").unlink()
         add_weight("pytorch_model.bin")
-    else:
+    elif kind == "optimizer-only":
         add_weight("optimizer.bin")
+    elif kind == "random-safetensors-only":
+        add_weight("random.safetensors")
+    elif kind == "both-index-families":
+        add_weight("pytorch_model-00001-of-00002.bin")
+        add_weight("pytorch_model-00002-of-00002.bin")
+        (snapshot / "pytorch_model.bin.index.json").write_text(
+            json.dumps(
+                {
+                    "weight_map": {
+                        "a": "pytorch_model-00001-of-00002.bin",
+                        "b": "pytorch_model-00002-of-00002.bin",
+                    }
+                }
+            )
+        )
+    else:
+        add_weight("model-00003-of-00003.safetensors")
 
     status = invoke(sandbox, "--status", MODEL, "--node", target, "--json")
     assert status.returncode == (0 if complete else 1)

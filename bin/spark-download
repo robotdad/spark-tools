@@ -118,18 +118,10 @@ try:
         fail()
 
     unsharded_names = {"model.safetensors", "pytorch_model.bin"}
-    index_formats = {
-        "model.safetensors.index.json": ("model-", ".safetensors"),
-        "pytorch_model.bin.index.json": ("pytorch_model-", ".bin"),
+    index_names = {
+        "model.safetensors.index.json",
+        "pytorch_model.bin.index.json",
     }
-
-    def is_numbered_shard(path: Path, prefix: str, suffix: str) -> bool:
-        name = path.name
-        if not name.startswith(prefix) or not name.endswith(suffix):
-            return False
-        middle = name[len(prefix) : -len(suffix)]
-        parts = middle.split("-of-")
-        return len(parts) == 2 and all(part.isdigit() and part for part in parts)
 
     def validate_blob_link(weight: Path) -> None:
         if not weight.is_symlink():
@@ -146,17 +138,13 @@ try:
         path
         for path in snapshot.rglob("*")
         if path.name in unsharded_names
-        or any(
-            is_numbered_shard(path, prefix, suffix)
-            for prefix, suffix in index_formats.values()
-        )
     ]
     for candidate in recognized_candidates:
         validate_blob_link(candidate)
 
     index_paths = {
         name: snapshot / name
-        for name in index_formats
+        for name in index_names
         if (snapshot / name).is_file()
     }
     if index_paths:
@@ -179,14 +167,6 @@ try:
                 indexed_shards.add(shard)
                 validate_blob_link(snapshot / shard_path)
 
-            prefix, suffix = index_formats[index_name]
-            format_shards = {
-                str(path.relative_to(snapshot))
-                for path in recognized_candidates
-                if is_numbered_shard(path, prefix, suffix)
-            }
-            if format_shards != indexed_shards:
-                fail()
     elif not any(
         candidate.name in unsharded_names
         for candidate in recognized_candidates
