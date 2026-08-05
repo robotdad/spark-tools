@@ -437,7 +437,8 @@ def test_validator_binds_artifacts_to_root_and_index_family(sandbox, target, kin
         blob = cache / "blobs/nested-model"
         blob.write_text("nested")
         nested.parent.mkdir()
-        nested.symlink_to("../../blobs/nested-model")
+        nested.symlink_to(os.path.relpath(blob, nested.parent))
+        assert nested.resolve(strict=True) == blob.resolve()
     elif kind == "safetensors-index-config":
         index.write_text(json.dumps({"weight_map": {"a": "config.json"}}))
     elif kind == "safetensors-index-bin":
