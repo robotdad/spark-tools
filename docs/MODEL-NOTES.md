@@ -4,7 +4,7 @@ Running new models on DGX Spark (GB10 aarch64) is not plug-and-play. Each model
 generation brings a different set of container image requirements, vLLM flags,
 and tool-call parsers. This document records what works, what doesn't, and why.
 
-Last updated: 2026-04-25
+Last updated: 2026-08-05
 
 ## The Three Things That Break
 
@@ -43,48 +43,49 @@ When switching between NGC and Docker Hub images, the systemd service file
 
 ## Tested Model Configurations
 
-### google/gemma-4-26B-A4B-it (Gemma 4 MoE)
+### nvidia/Gemma-4-26B-A4B-NVFP4 (recommended full-context Gemma)
 
 | Setting | Value | Notes |
 |---------|-------|-------|
-| **Container** | `vllm/vllm-openai:gemma4` | **Required.** NGC 26.03 (vLLM 0.17.1) does NOT have native Gemma4 support — falls back to Transformers MoE path and crashes on `assert top_k is not None`. Docker Hub `:gemma4` tag ships vLLM 0.19.1.dev6 with native `Gemma4ForConditionalGeneration`. |
+| **Checkpoint** | Official public NVIDIA Blackwell NVFP4 | `nvidia/Gemma-4-26B-A4B-NVFP4`, 17.50 GiB weights. |
+| **Container** | `vllm/vllm-openai@sha256:871fc9b75a97dc6f58449bfb2aa30cab685c87a8bf6b4519a75c4760c1f8bcd8` | ARM64 vLLM 0.20.0 with CUDA 13.0.2. |
 | **Entrypoint** | Docker Hub style | Service file must pass `"$MODEL_NAME"` directly, not `vllm serve "$MODEL_NAME"`. |
 | **tool-call-parser** | `gemma4` | Not `hermes`, not `qwen3_coder`. |
+| **reasoning-parser** | `gemma4` | NVIDIA's Gemma 4 recipe. |
 | **attention-backend** | *omit* (auto-select) | `--attention-backend flashinfer` crashes: `head_size not supported`. vLLM auto-selects `TRITON_ATTN` which works. |
 | **block-size** | *omit* | `--block-size 128` crashes with Mamba cache alignment errors on hybrid architectures. |
 | **max-num-batched-tokens** | 4096 | Default 2048 is too small for MoE prefill. |
 | **max-num-seqs** | 2 | Low concurrency preserves one full native-context request rather than oversubscribing unified memory. |
-| **GPU memory utilization** | 0.56 | Follow-up hypothesis after the 0.70 allocation failure. Not yet validated as production state. |
+| **GPU memory utilization** | 0.50 | Unvalidated live hypothesis for a full native-context request with host headroom. |
 | **MAX_MODEL_LEN** | 262144 | Gemma 4's native 256K context. This is a request limit, not the host-memory control. |
 | **kv-cache-dtype** | fp8 | Works. Warning about uncalibrated scales is cosmetic. |
-| **Weight format** | BF16 (49 GB) | No working NVFP4 MoE variant as of April 2026 (vLLM issue #39000). |
-| **Load time** | ~7 min | 49 GB BF16 on GB10 unified memory. |
+| **MoE backend** | `marlin` | Required by NVIDIA's NVFP4 recipe. The checkpoint config selects ModelOpt quantization; omit explicit `--quantization`. |
+| **Weight format** | NVFP4 (17.50 GiB) | The full 25.2B model architecture remains available while weights use less unified memory. |
 | **Capabilities** | Multimodal (text + image), 256K native ctx | Vision via `--mm-processor-kwargs '{"max_soft_tokens": 560}'` for OCR quality. |
 
-The profile renders this complete node-local environment for the full-context,
-low-concurrency follow-up:
+The profile renders this complete node-local environment:
 ```
 TP_SIZE=1
-GPU_MEM_UTIL=0.56
+GPU_MEM_UTIL=0.50
 MAX_MODEL_LEN=262144
-VLLM_EXTRA_ARGS="--enable-prefix-caching --kv-cache-dtype fp8 --enable-auto-tool-choice --tool-call-parser gemma4 --max-num-batched-tokens 4096 --max-num-seqs 2 --trust-remote-code"
+VLLM_EXTRA_ARGS="--enable-prefix-caching --kv-cache-dtype fp8 --enable-auto-tool-choice --tool-call-parser gemma4 --reasoning-parser gemma4 --max-num-batched-tokens 4096 --max-num-seqs 2 --trust-remote-code --moe-backend marlin"
 ```
 
-Gemma natively supports 256K tokens. `MAX_MODEL_LEN` caps request context but
-does not cap vLLM's total host-memory use: vLLM can allocate available budget
-to KV cache. In the 0.70 trial, vLLM reported 48.50 GiB for model weights and
-38.31 GiB for KV cache. The host used 7.42 GB of swap and logged four NVRM
-allocation failures. The 0.56 profile is therefore a measured follow-up
-hypothesis, not validated production state.
+The NVFP4 0.50 profile is not validated production state. Its live trial must
+prove the requested 262144-token KV capacity, service/chat/tool health, no
+swap growth, acceptable host headroom, and no NVRM allocation failures.
 
-Do not call the profile production-ready until a controlled activation proves
-all of these acceptance gates: vLLM reports KV capacity at or above 262144
-tokens, the service and chat/tool paths are healthy, host memory retains
-acceptable headroom without swap growth, and no NVRM allocation failure is
-logged. Start the trial through the public control plane, not by editing node
+The 49 GB BF16 `google/gemma-4-26B-A4B-it` remains as a compatibility profile
+with its conservative 0.70/64K defaults. A controlled 0.70 trial loaded the
+model but exhausted monad headroom: vLLM reported 48.50 GiB of weights and
+38.31 GiB of KV cache, the host grew swap by 7.42 GB, and the kernel logged
+four NVRM allocation failures. The BF16 profile is not recommended for this
+monad full-context role.
+
+Start the NVFP4 trial through the public control plane, not by editing node
 environments or restarting systemd directly:
 ```
-spark-set-model google/gemma-4-26B-A4B-it --node monad
+spark-set-model nvidia/Gemma-4-26B-A4B-NVFP4 --node monad
 ```
 
 ### Qwen/Qwen3.6-35B-A3B-FP8 (Qwen 3.6 MoE)
@@ -162,7 +163,7 @@ The proxy (`vllm_proxy.py`) supports running **different models on different
 nodes** with model-aware routing. Use the public node-local control plane:
 
 ```bash
-spark-set-model google/gemma-4-26B-A4B-it --node monad
+spark-set-model nvidia/Gemma-4-26B-A4B-NVFP4 --node monad
 spark-set-model Qwen/Qwen3.6-35B-A3B-FP8 --node dyad --served qwen36
 spark-check --node monad --json
 spark-check --json --node dyad
@@ -175,7 +176,7 @@ node, or the proxy. A backup and manifest are stored under
 `~/.config/spark-tools/node-changes/<change-id>/`; use the rollback command
 printed after activation. Commands without `--node` retain legacy behavior.
 
-Clients specify which model via `"model": "google/gemma-4-26B-A4B-it"` or
+Clients specify which model via `"model": "nvidia/Gemma-4-26B-A4B-NVFP4"` or
 `"model": "Qwen/Qwen3.6-35B-A3B-FP8"` in their request body. The proxy
 routes to the correct backend.
 

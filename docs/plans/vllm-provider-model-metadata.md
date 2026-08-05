@@ -29,7 +29,7 @@ serve heterogeneous models behind a single proxy:
 
 | Model | Profile ctx (configured) | Vision | Reasoning | Coding |
 |---|---|---|---|---|
-| `google/gemma-4-26B-A4B-it` | 262K (monad profile) | yes | limited | good |
+| `nvidia/Gemma-4-26B-A4B-NVFP4` | 262K (monad profile) | yes | limited | good |
 | `Qwen/Qwen3.6-35B-A3B-FP8` | 262K (dyad) | no | strong | best-in-class |
 
 When Amplifier's routing matrix asks "which model can handle a 200K-token vision
@@ -58,10 +58,10 @@ providers:
     config:
       base_url: "http://monad:9000/v1"
       api_key: "..."
-      default_model: "google/gemma-4-26B-A4B-it"
+      default_model: "nvidia/Gemma-4-26B-A4B-NVFP4"
       model_overrides:
-        "google/gemma-4-26B-A4B-it":
-          display_name: "Gemma 4 26B (vision)"
+        "nvidia/Gemma-4-26B-A4B-NVFP4":
+          display_name: "Gemma 4 26B NVFP4 (vision)"
           context_window: 262144
           max_output_tokens: 32768
           capabilities: ["tools", "streaming", "vision", "local"]
@@ -202,7 +202,8 @@ deployment. Phase 3 makes it dynamic.
 
 ### Migration
 
-Update all four existing profiles in one PR:
+Update all five existing profiles in one PR:
+- `nvidia--Gemma-4-26B-A4B-NVFP4.env`
 - `google--gemma-4-26B-A4B-it.env`
 - `Qwen--Qwen3.6-35B-A3B-FP8.env`
 - `nvidia--Qwen3-14B-FP4.env`
@@ -235,10 +236,10 @@ providers:
     config:
       base_url: "http://monad:9000/v1"
       api_key: "<from spark-proxy.env>"
-      default_model: "google/gemma-4-26B-A4B-it"
+      default_model: "nvidia/Gemma-4-26B-A4B-NVFP4"
       model_overrides:
-        "google/gemma-4-26B-A4B-it":
-          display_name: "Gemma 4 26B"
+        "nvidia/Gemma-4-26B-A4B-NVFP4":
+          display_name: "Gemma 4 26B NVFP4"
           context_window: 262144
           max_output_tokens: 32768
           capabilities: ["tools", "streaming", "vision", "local"]

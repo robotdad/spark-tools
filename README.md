@@ -134,8 +134,11 @@ spark-set-model --rollback 20260804T120000Z-dyad-1234 --node dyad
 
 Commands without `--node` retain their existing whole-topology behavior.
 
-The Gemma 4 node profile targets its native 256K context with
-`GPU_MEM_UTIL=0.56` and `--max-num-seqs 2`. This is a low-concurrency,
-full-context follow-up hypothesis, not a statement of validated production
-state. See [`docs/MODEL-NOTES.md`](docs/MODEL-NOTES.md) for the measured 0.70
-trial failure and the acceptance gates before activation.
+The recommended monad full-context Gemma profile is the official public
+Blackwell checkpoint `nvidia/Gemma-4-26B-A4B-NVFP4`. Its 17.50 GiB NVFP4
+weights use `GPU_MEM_UTIL=0.50` and `--max-num-seqs 2` to target the native
+256K context. This remains an unvalidated live hypothesis until it passes the
+documented acceptance gates. The 49 GB BF16
+`google/gemma-4-26B-A4B-it` trial exhausted host headroom at 0.70 and is not
+recommended for this monad role. See
+[`docs/MODEL-NOTES.md`](docs/MODEL-NOTES.md) for details.

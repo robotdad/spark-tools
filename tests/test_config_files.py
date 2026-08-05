@@ -22,6 +22,7 @@ Key invariants tested:
 
 import os
 import re
+from pathlib import Path
 
 import pytest
 from helpers import REPO_ROOT, parse_env_file
@@ -36,6 +37,9 @@ MODEL_ENV = os.path.join(CONFIG_DIR, "model.env.example")
 MONAD_ENV = os.path.join(CONFIG_DIR, "node.env.monad.example")
 DYAD_ENV = os.path.join(CONFIG_DIR, "node.env.dyad.example")
 GEMMA_PROFILE = os.path.join(REPO_ROOT, "profiles", "google--gemma-4-26B-A4B-it.env")
+NVFP4_GEMMA_PROFILE = os.path.join(
+    REPO_ROOT, "profiles", "nvidia--Gemma-4-26B-A4B-NVFP4.env"
+)
 MODEL_METADATA_PLAN = os.path.join(
     REPO_ROOT, "docs", "plans", "vllm-provider-model-metadata.md"
 )
@@ -62,7 +66,7 @@ class TestAllFilesExist:
 
 
 # ---------------------------------------------------------------------------
-# Gemma 4 profile — native-context, low-concurrency monad defaults
+# Gemma 4 BF16 profile — conservative baseline
 # ---------------------------------------------------------------------------
 
 
@@ -72,16 +76,16 @@ class TestGemmaProfile:
         assert os.path.isfile(GEMMA_PROFILE), f"Must exist: {GEMMA_PROFILE}"
         return parse_env_file(GEMMA_PROFILE)
 
-    def test_full_context_host_safe_resource_defaults(self, config):
+    def test_bf16_profile_retains_conservative_baseline_defaults(self, config):
         assert config["PROFILE_DEFAULT_TP_SIZE"] == "1"
-        assert config["PROFILE_DEFAULT_GPU_MEM_UTIL"] == "0.56"
-        assert config["PROFILE_DEFAULT_MAX_MODEL_LEN"] == "262144"
+        assert config["PROFILE_DEFAULT_GPU_MEM_UTIL"] == "0.70"
+        assert config["PROFILE_DEFAULT_MAX_MODEL_LEN"] == "65536"
 
     def test_complete_gemma_compatibility_arguments(self, config):
         assert config["VLLM_EXTRA_ARGS"] == (
             "--enable-prefix-caching --kv-cache-dtype fp8 "
             "--enable-auto-tool-choice --tool-call-parser gemma4 "
-            "--max-num-batched-tokens 4096 --max-num-seqs 2 "
+            "--max-num-batched-tokens 4096 --max-num-seqs 16 "
             "--trust-remote-code"
         )
 
@@ -89,10 +93,42 @@ class TestGemmaProfile:
         assert "--attention-backend" not in config["VLLM_EXTRA_ARGS"]
         assert "--block-size" not in config["VLLM_EXTRA_ARGS"]
 
-    def test_provider_examples_match_the_deployed_context_exactly(self, config):
+
+class TestNvfp4GemmaProfile:
+    @pytest.fixture
+    def config(self):
+        assert os.path.isfile(NVFP4_GEMMA_PROFILE), f"Must exist: {NVFP4_GEMMA_PROFILE}"
+        return parse_env_file(NVFP4_GEMMA_PROFILE)
+
+    def test_exact_official_full_context_profile(self, config):
+        assert config["VLLM_IMAGE"] == (
+            "vllm/vllm-openai@sha256:"
+            "871fc9b75a97dc6f58449bfb2aa30cab685c87a8bf6b4519a75c4760c1f8bcd8"
+        )
+        assert config["VLLM_SERVE_CMD"] == ""
+        assert config["PROFILE_DEFAULT_TP_SIZE"] == "1"
+        assert config["PROFILE_DEFAULT_GPU_MEM_UTIL"] == "0.50"
+        assert config["PROFILE_DEFAULT_MAX_MODEL_LEN"] == "262144"
+
+    def test_complete_nvfp4_compatibility_arguments_and_exclusions(self, config):
+        args = config["VLLM_EXTRA_ARGS"]
+        assert args == (
+            "--enable-prefix-caching --kv-cache-dtype fp8 "
+            "--enable-auto-tool-choice --tool-call-parser gemma4 "
+            "--reasoning-parser gemma4 --max-num-batched-tokens 4096 "
+            "--max-num-seqs 2 --trust-remote-code --moe-backend marlin"
+        )
+        for excluded in (
+            "--quantization",
+            "--attention-backend",
+            "--block-size",
+        ):
+            assert excluded not in args
+
+    def test_provider_examples_match_the_nvfp4_deployed_context_exactly(self, config):
         with open(MODEL_METADATA_PLAN) as plan_file:
             plan = plan_file.read()
-        blocks = plan.split('"google/gemma-4-26B-A4B-it":')[1:]
+        blocks = plan.split('"nvidia/Gemma-4-26B-A4B-NVFP4":')[1:]
         advertised = [
             int(re.search(r"context_window:\s*(\d+)", block).group(1))
             for block in blocks
@@ -101,6 +137,26 @@ class TestGemmaProfile:
 
         assert deployed == 262144
         assert advertised == [deployed, deployed] == [262144, 262144]
+
+    def test_documentation_recommends_nvfp4_and_rejects_bf16_for_this_role(self):
+        documents = {
+            path: (Path(REPO_ROOT) / path).read_text(encoding="utf-8")
+            for path in (
+                "README.md",
+                "docs/MODEL-NOTES.md",
+                "docs/ARCHITECTURE.md",
+                "docs/plans/vllm-provider-model-metadata.md",
+            )
+        }
+        combined = "\n".join(documents.values())
+
+        assert "nvidia/Gemma-4-26B-A4B-NVFP4" in combined
+        assert "17.50 GiB" in combined
+        assert "Blackwell" in combined
+        assert "0.50" in combined
+        assert "unvalidated" in combined
+        assert "BF16" in combined
+        assert "not recommended" in combined
 
 
 # ---------------------------------------------------------------------------
@@ -226,15 +282,15 @@ class TestNodeEnvDyad:
 
     # Dyad vs monad differences
 
-    def test_dyad_has_higher_gpu_util_than_gemma_monad_profile(self):
-        gemma = parse_env_file(GEMMA_PROFILE)
+    def test_dyad_has_higher_gpu_util_than_nvfp4_gemma_monad_profile(self):
+        gemma = parse_env_file(NVFP4_GEMMA_PROFILE)
         dyad = parse_env_file(DYAD_ENV)
         assert float(dyad["GPU_MEM_UTIL"]) > float(
             gemma["PROFILE_DEFAULT_GPU_MEM_UTIL"]
         )
 
-    def test_dyad_and_gemma_profiles_both_advertise_full_native_context(self):
-        gemma = parse_env_file(GEMMA_PROFILE)
+    def test_dyad_and_nvfp4_gemma_profiles_both_advertise_full_native_context(self):
+        gemma = parse_env_file(NVFP4_GEMMA_PROFILE)
         dyad = parse_env_file(DYAD_ENV)
         assert (
             int(dyad["MAX_MODEL_LEN"])
@@ -400,9 +456,9 @@ class TestCrossFileInvariants:
         assert "--enforce-eager" in model_cfg["VLLM_EXTRA_ARGS"]
         assert "VLLM_EXTRA_ARGS" not in monad_cfg
 
-    def test_gemma_profile_has_fp8_kv_cache_and_tool_calling(self):
+    def test_nvfp4_gemma_profile_has_fp8_kv_cache_and_tool_calling(self):
         """Gemma's profile supplies split-compatible KV-cache and tool policy."""
-        gemma_cfg = parse_env_file(GEMMA_PROFILE)
+        gemma_cfg = parse_env_file(NVFP4_GEMMA_PROFILE)
         assert "--kv-cache-dtype fp8" in gemma_cfg["VLLM_EXTRA_ARGS"]
         assert "--enable-auto-tool-choice" in gemma_cfg["VLLM_EXTRA_ARGS"]
 
@@ -414,15 +470,15 @@ class TestCrossFileInvariants:
         assert int(model_cfg["TP_SIZE"]) > int(monad_cfg["TP_SIZE"])
         assert int(model_cfg["TP_SIZE"]) > int(dyad_cfg["TP_SIZE"])
 
-    def test_dyad_has_higher_util_than_gemma_profile(self):
-        gemma_cfg = parse_env_file(GEMMA_PROFILE)
+    def test_dyad_has_higher_util_than_nvfp4_gemma_profile(self):
+        gemma_cfg = parse_env_file(NVFP4_GEMMA_PROFILE)
         dyad_cfg = parse_env_file(DYAD_ENV)
         assert float(dyad_cfg["GPU_MEM_UTIL"]) > float(
             gemma_cfg["PROFILE_DEFAULT_GPU_MEM_UTIL"]
         )
 
-    def test_dyad_and_gemma_profiles_both_use_full_native_context(self):
-        gemma_cfg = parse_env_file(GEMMA_PROFILE)
+    def test_dyad_and_nvfp4_gemma_profiles_both_use_full_native_context(self):
+        gemma_cfg = parse_env_file(NVFP4_GEMMA_PROFILE)
         dyad_cfg = parse_env_file(DYAD_ENV)
         assert (
             int(dyad_cfg["MAX_MODEL_LEN"])

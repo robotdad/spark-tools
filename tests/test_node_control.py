@@ -274,7 +274,7 @@ def test_remote_real_activation_keeps_normal_ssh_path(sandbox):
     assert "spark-vllm-standalone" in actions
 
 
-def test_set_model_renders_complete_full_context_gemma_profile(sandbox):
+def test_set_model_renders_conservative_bf16_gemma_profile(sandbox):
     create_hf_cache(Path(sandbox[1]["HOME"]), "google/gemma-4-26B-A4B-it")
     result = invoke(
         sandbox,
@@ -289,8 +289,8 @@ def test_set_model_renders_complete_full_context_gemma_profile(sandbox):
     assert "VLLM_IMAGE=vllm/vllm-openai:gemma4" in rendered
     assert "VLLM_SERVE_CMD=''" in rendered
     assert "TP_SIZE=1" in rendered
-    assert "GPU_MEM_UTIL=0.56" in rendered
-    assert "MAX_MODEL_LEN=262144" in rendered
+    assert "GPU_MEM_UTIL=0.70" in rendered
+    assert "MAX_MODEL_LEN=65536" in rendered
     rendered_env = {
         assignment.split("=", 1)[0]: assignment.split("=", 1)[1]
         for line in rendered.splitlines()
@@ -300,9 +300,55 @@ def test_set_model_renders_complete_full_context_gemma_profile(sandbox):
     extra_args = rendered_env["VLLM_EXTRA_ARGS"]
     assert "--tool-call-parser gemma4" in extra_args
     assert "--max-num-batched-tokens 4096" in extra_args
-    assert "--max-num-seqs 2" in extra_args
+    assert "--max-num-seqs 16" in extra_args
     assert "--attention-backend" not in extra_args
     assert "--block-size" not in extra_args
+    assert "systemctl " not in action_log(sandbox)
+
+
+def test_set_model_discovers_and_renders_exact_nvfp4_gemma_profile(sandbox):
+    model = "nvidia/Gemma-4-26B-A4B-NVFP4"
+    create_hf_cache(Path(sandbox[1]["HOME"]), model)
+    result = invoke(
+        sandbox,
+        "spark-set-model",
+        model,
+        "--node",
+        "alpha",
+        "--dry-run",
+    )
+
+    assert result.returncode == 0, result.stderr
+    rendered = result.stdout
+    assert (
+        "VLLM_IMAGE=vllm/vllm-openai@sha256:"
+        "871fc9b75a97dc6f58449bfb2aa30cab685c87a8bf6b4519a75c4760c1f8bcd8"
+    ) in rendered
+    assert "VLLM_SERVE_CMD=''" in rendered
+    assert "TP_SIZE=1" in rendered
+    assert "GPU_MEM_UTIL=0.50" in rendered
+    assert "MAX_MODEL_LEN=262144" in rendered
+    rendered_env = {
+        assignment.split("=", 1)[0]: assignment.split("=", 1)[1]
+        for line in rendered.splitlines()
+        if "=" in line
+        for assignment in shlex.split(line)
+    }
+    extra_args = rendered_env["VLLM_EXTRA_ARGS"]
+    for required in (
+        "--enable-prefix-caching",
+        "--kv-cache-dtype fp8",
+        "--enable-auto-tool-choice",
+        "--tool-call-parser gemma4",
+        "--reasoning-parser gemma4",
+        "--max-num-batched-tokens 4096",
+        "--max-num-seqs 2",
+        "--trust-remote-code",
+        "--moe-backend marlin",
+    ):
+        assert required in extra_args
+    for excluded in ("--quantization", "--attention-backend", "--block-size"):
+        assert excluded not in extra_args
     assert "systemctl " not in action_log(sandbox)
 
 

@@ -27,14 +27,14 @@ def _create_hf_cache(home: Path, model: str) -> tuple[list[Path], list[Path]]:
     return weights, blobs
 
 
-def _render_split_candidate(tmp_path, source_text):
+def _render_split_candidate(tmp_path, source_text, model="google/gemma-4-26B-A4B-it"):
     source = tmp_path / "node.env.monad"
     output = tmp_path / "candidate.env"
     source.write_text(source_text)
     command = (
         f"source {Path(REPO_ROOT) / 'lib/spark-common.sh'}; "
         f"spark_render_split_candidate {source} "
-        f"google/gemma-4-26B-A4B-it {output}"
+        f"{model} {output}"
     )
     result = subprocess.run(
         ["bash", "-c", command],
@@ -50,15 +50,30 @@ def _render_split_candidate(tmp_path, source_text):
     return values
 
 
-def test_spark_mode_split_candidate_renders_exact_full_context_gemma_defaults(tmp_path):
+def test_spark_mode_split_candidate_renders_conservative_bf16_gemma_defaults(tmp_path):
     template = (Path(REPO_ROOT) / "config/node.env.monad.example").read_text()
     candidate = _render_split_candidate(tmp_path, template)
 
     assert candidate["TP_SIZE"] == "1"
-    assert candidate["GPU_MEM_UTIL"] == "0.56"
-    assert candidate["MAX_MODEL_LEN"] == "262144"
+    assert candidate["GPU_MEM_UTIL"] == "0.70"
+    assert candidate["MAX_MODEL_LEN"] == "65536"
     mode = (Path(REPO_ROOT) / "bin/spark-mode").read_text()
     assert "spark_render_split_candidate" in mode
+
+
+def test_spark_mode_split_candidate_uses_nvfp4_defaults_without_generic_overrides(
+    tmp_path,
+):
+    template = (Path(REPO_ROOT) / "config/node.env.monad.example").read_text()
+    candidate = _render_split_candidate(
+        tmp_path,
+        template,
+        "nvidia/Gemma-4-26B-A4B-NVFP4",
+    )
+
+    assert candidate["TP_SIZE"] == "1"
+    assert candidate["GPU_MEM_UTIL"] == "0.50"
+    assert candidate["MAX_MODEL_LEN"] == "262144"
 
 
 def test_spark_mode_split_candidate_honors_deliberate_operator_overrides(tmp_path):
