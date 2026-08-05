@@ -305,7 +305,7 @@ Controls what model runs and how it's configured:
 | `TP_SIZE`               | `2`                             | Tensor-parallel degree           |
 | `MAX_MODEL_LEN`         | `32768`                         | Max context length (tokens)      |
 | `GPU_MEM_UTIL`          | `0.85`                          | GPU memory fraction for KV cache |
-| `VLLM_EXTRA_ARGS`       | `--enforce-eager ...`           | Additional vLLM CLI args         |
+| `VLLM_EXTRA_ARGS`       | `--compilation-config.cudagraph_mode NONE ...` | Additional vLLM CLI args |
 | `TRTLLM_PORT`           | `8355`                          | TRT-LLM listen port              |
 | `TRTLLM_MAX_BATCH_SIZE` | `4`                             | TRT-LLM batch size               |
 
@@ -324,13 +324,14 @@ For monad's full-context Gemma role,
 `spark-set-model nvidia/Gemma-4-26B-A4B-NVFP4 --node monad` renders the
 official public Blackwell NVFP4 profile: 17.50 GiB weights,
 `GPU_MEM_UTIL=0.44`, `MAX_MODEL_LEN=262144`, `--max-num-seqs 2`, and
-`--enforce-eager`. Two graph-capture trials at 0.50 and 0.44 produced
+`--compilation-config.cudagraph_mode NONE`. Two graph-capture trials at 0.50 and 0.44 produced
 repeatable NVRM allocation failures during CUDA graph capture, despite safe
 host memory, swap, and PSI. At 0.44, the 32.2 GiB KV cache holds 281,328
-tokens, proving the native 262144-token context fits. Eager mode disables CUDA
-graph capture as a targeted stability workaround and trades throughput for
-startup stability. This remains unvalidated until it passes service/chat/tool
-health, no-swap-growth, acceptable host headroom, and no-NVRM-failure gates.
+tokens, proving the native 262144-token context fits. vLLM 0.20's
+`cudagraph_mode NONE` disables CUDA graph capture while retaining normal
+`torch.compile`, as a targeted stability workaround. This remains unvalidated
+until it passes service/chat/tool health, no-swap-growth, acceptable host
+headroom, and no-NVRM-failure gates.
 The 49 GB BF16 `google/gemma-4-26B-A4B-it` trial at 0.70 allocated 48.50 GiB
 of weights and 38.31 GiB of KV cache, grew swap by 7.42 GB, and logged four
 NVRM allocation failures. It is not recommended for this monad role.

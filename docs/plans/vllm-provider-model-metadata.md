@@ -39,10 +39,11 @@ wrong.
 The NVFP4 Gemma provider metadata remains `262144`: the monad profile's 0.44
 trial measured 281,328 KV tokens, enough for one full native-context request.
 The prior 0.50 and 0.44 deployments instead hit repeatable NVIDIA allocation
-failures during CUDA graph capture. The next profile uses eager execution to
-disable CUDA graph capture, trading throughput for startup stability; it remains
-unvalidated until the next live trial completes without an NVRM allocation
-failure. This does not change the advertised context window.
+failures during CUDA graph capture. The next profile uses vLLM 0.20's
+`--compilation-config.cudagraph_mode NONE` to disable only CUDA graph capture
+while retaining normal `torch.compile`; it remains unvalidated until the next
+live trial completes without an NVRM allocation failure. This does not change
+the advertised context window.
 
 ## The fix, in one sentence
 

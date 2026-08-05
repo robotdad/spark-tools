@@ -17,10 +17,11 @@ after replacing its own placeholders with dummy values.
 
 import os
 import re
+import shlex
+import subprocess
 
 import pytest
-
-from helpers import REPO_ROOT
+from helpers import REPO_ROOT, parse_env_file
 
 # ---------------------------------------------------------------------------
 # Template paths
@@ -34,6 +35,9 @@ RAY_VLLM_TPL = os.path.join(SYSTEMD_DIR, "spark-ray-vllm.service.template")
 RAY_WORKER_TPL = os.path.join(SYSTEMD_DIR, "spark-ray-worker.service.template")
 SWARM_STACK_TPL = os.path.join(SYSTEMD_DIR, "spark-swarm-stack.service.template")
 STANDALONE_TPL = os.path.join(SYSTEMD_DIR, "spark-vllm-standalone.service.template")
+NVFP4_GEMMA_PROFILE = os.path.join(
+    REPO_ROOT, "profiles", "nvidia--Gemma-4-26B-A4B-NVFP4.env"
+)
 
 ALL_TEMPLATES = [
     PROXY_TPL,
@@ -91,10 +95,36 @@ class TestStandaloneTemplate:
     def test_cache_mount_and_profile_args(self, content):
         assert ".cache/huggingface:/root/.cache/huggingface" in content
         for value in (
-            "${VLLM_IMAGE}", "${VLLM_SERVE_CMD}", "$MODEL_NAME", "$TP_SIZE",
-            "$MAX_MODEL_LEN", "$GPU_MEM_UTIL", "$VLLM_EXTRA_ARGS",
+            "${VLLM_IMAGE}",
+            "${VLLM_SERVE_CMD}",
+            "$MODEL_NAME",
+            "$TP_SIZE",
+            "$MAX_MODEL_LEN",
+            "$GPU_MEM_UTIL",
+            "$VLLM_EXTRA_ARGS",
         ):
             assert value in content
+
+    def test_existing_eager_strip_preserves_nvfp4_graph_only_option(self, content):
+        """The deployed unit strips only eager mode, not dotted vLLM settings."""
+        args = parse_env_file(NVFP4_GEMMA_PROFILE)["VLLM_EXTRA_ARGS"]
+        assert 'sed "s/--enforce-eager//g"' in content
+
+        transformed = subprocess.run(
+            ["bash", "-c", 'echo $VLLM_EXTRA_ARGS | sed "s/--enforce-eager//g"'],
+            check=True,
+            capture_output=True,
+            text=True,
+            env={**os.environ, "VLLM_EXTRA_ARGS": args},
+        ).stdout
+        effective = shlex.split(transformed)
+
+        assert effective.count("--compilation-config.cudagraph_mode") == 1
+        assert (
+            effective[effective.index("--compilation-config.cudagraph_mode") + 1]
+            == "NONE"
+        )
+        assert "--enforce-eager" not in effective
 
 
 def _read(path: str) -> str:

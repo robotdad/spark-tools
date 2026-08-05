@@ -345,15 +345,16 @@ def test_set_model_discovers_and_renders_exact_nvfp4_gemma_profile(sandbox):
         "--max-num-seqs 2",
         "--trust-remote-code",
         "--moe-backend marlin",
-        "--enforce-eager",
+        "--compilation-config.cudagraph_mode NONE",
     ):
         assert required in extra_args
     for excluded in ("--quantization", "--attention-backend", "--block-size"):
         assert excluded not in extra_args
+    assert "--enforce-eager" not in extra_args
     assert "systemctl " not in action_log(sandbox)
 
 
-def test_set_model_nvfp4_cli_memory_override_wins_over_eager_profile(sandbox):
+def test_set_model_nvfp4_cli_memory_override_wins_over_graph_only_profile(sandbox):
     model = "nvidia/Gemma-4-26B-A4B-NVFP4"
     create_hf_cache(Path(sandbox[1]["HOME"]), model)
     result = invoke(
@@ -377,7 +378,8 @@ def test_set_model_nvfp4_cli_memory_override_wins_over_eager_profile(sandbox):
         for assignment in shlex.split(line)
     }
     assert "--max-num-seqs 2" in rendered_env["VLLM_EXTRA_ARGS"]
-    assert "--enforce-eager" in rendered_env["VLLM_EXTRA_ARGS"]
+    assert "--compilation-config.cudagraph_mode NONE" in rendered_env["VLLM_EXTRA_ARGS"]
+    assert "--enforce-eager" not in rendered_env["VLLM_EXTRA_ARGS"]
 
 
 def test_set_model_rejects_invalid_node_and_topology_before_actions(sandbox):

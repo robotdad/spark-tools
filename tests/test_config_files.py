@@ -117,7 +117,7 @@ class TestNvfp4GemmaProfile:
             "--enable-auto-tool-choice --tool-call-parser gemma4 "
             "--reasoning-parser gemma4 --max-num-batched-tokens 4096 "
             "--max-num-seqs 2 --trust-remote-code --moe-backend marlin "
-            "--enforce-eager"
+            "--compilation-config.cudagraph_mode NONE"
         )
         for excluded in (
             "--quantization",
@@ -125,16 +125,21 @@ class TestNvfp4GemmaProfile:
             "--block-size",
         ):
             assert excluded not in args
-        assert "--enforce-eager" in args
+        assert "--compilation-config.cudagraph_mode NONE" in args
+        assert "--enforce-eager" not in args
         assert "--cuda-graph" not in args
 
-    def test_eager_profile_documents_disabled_cuda_graph_capture(self):
+    def test_graph_only_profile_documents_disabled_cuda_graph_capture(self):
         profile = Path(NVFP4_GEMMA_PROFILE).read_text(encoding="utf-8")
         notes = (Path(REPO_ROOT) / "docs/MODEL-NOTES.md").read_text(encoding="utf-8")
+        normalized_notes = " ".join(notes.split())
 
-        assert "--enforce-eager" in profile
-        assert "CUDA graph capture is disabled" in notes
-        assert "CUDA graphs enabled" not in notes
+        assert "--compilation-config.cudagraph_mode NONE" in profile
+        assert "--enforce-eager" not in profile
+        assert "vLLM 0.20" in notes
+        assert "cudagraph_mode NONE" in notes
+        assert "CUDA graph capture is disabled" in normalized_notes
+        assert "normal `torch.compile`" in normalized_notes
 
     def test_marlin_is_our_unvalidated_choice_not_an_nvidia_requirement(self):
         profile = Path(NVFP4_GEMMA_PROFILE).read_text(encoding="utf-8")
@@ -183,6 +188,8 @@ class TestNvfp4GemmaProfile:
         assert "0.44" in combined
         assert "281,328" in combined
         assert "graph-capture" in combined
+        assert "cudagraph_mode NONE" in combined
+        assert "normal `torch.compile`" in combined
         assert "unvalidated" in combined
         assert "BF16" in combined
         assert "not recommended" in combined

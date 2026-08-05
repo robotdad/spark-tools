@@ -59,7 +59,7 @@ When switching between NGC and Docker Hub images, the systemd service file
 | **GPU memory utilization** | 0.44 | Full-context budget measured to provide 281,328 KV tokens. |
 | **MAX_MODEL_LEN** | 262144 | Gemma 4's native 256K context. This is a request limit, not the host-memory control. |
 | **kv-cache-dtype** | fp8 | Works. Warning about uncalibrated scales is cosmetic. |
-| **CUDA graphs** | disabled with `--enforce-eager` | Targeted workaround for repeatable graph-capture driver allocation failures. |
+| **CUDA graphs** | disabled with `--compilation-config.cudagraph_mode NONE` | vLLM 0.20 skips graph capture while retaining normal `torch.compile`. |
 | **MoE backend** | `marlin` | Our deployment choice, not an NVIDIA requirement. NVIDIA supports automatic/VLLM_CUTLASS or Marlin, and its official command omits `--moe-backend`. The checkpoint config selects ModelOpt quantization; omit explicit `--quantization`. |
 | **Weight format** | NVFP4 (17.50 GiB) | The full 25.2B model architecture remains available while weights use less unified memory. |
 | **Capabilities** | Multimodal (text + image), 256K native ctx | Vision via `--mm-processor-kwargs '{"max_soft_tokens": 560}'` for OCR quality. |
@@ -69,20 +69,22 @@ The profile renders this complete node-local environment:
 TP_SIZE=1
 GPU_MEM_UTIL=0.44
 MAX_MODEL_LEN=262144
-VLLM_EXTRA_ARGS="--enable-prefix-caching --kv-cache-dtype fp8 --enable-auto-tool-choice --tool-call-parser gemma4 --reasoning-parser gemma4 --max-num-batched-tokens 4096 --max-num-seqs 2 --trust-remote-code --moe-backend marlin --enforce-eager"
+VLLM_EXTRA_ARGS="--enable-prefix-caching --kv-cache-dtype fp8 --enable-auto-tool-choice --tool-call-parser gemma4 --reasoning-parser gemma4 --max-num-batched-tokens 4096 --max-num-seqs 2 --trust-remote-code --moe-backend marlin --compilation-config.cudagraph_mode NONE"
 ```
 
-The NVFP4 eager 0.44 profile is not validated production state. Two prior
+The NVFP4 graph-only 0.44 profile is not validated production state. Two prior
 graph-capture trials passed full-context capacity and functional checks but
 logged `NV_ERR_NO_MEMORY` during CUDA graph capture: at 0.50 the model loaded
 17.97 GiB with 40.19 GiB of KV cache (351,136 tokens), and at 0.44 it loaded
 17.97 GiB with 32.2 GiB of KV cache (281,328 tokens). The latter proves that
 one 262144-token request fits with 19,184 tokens of KV margin. Host memory,
 swap, and PSI remained safe, so the repeatable driver allocation failure is
-targeted by `--enforce-eager`; CUDA graph capture is disabled. Eager execution
-trades throughput for startup stability. The next live trial must still prove
-service/chat/tool health, no swap growth, acceptable host headroom, and no
-NVRM allocation failures.
+targeted by vLLM 0.20's `--compilation-config.cudagraph_mode NONE`; CUDA graph
+capture is disabled while normal `torch.compile` remains enabled. The current
+standalone unit strips only `--enforce-eager`, so this dotted option survives
+without unit reconciliation. The next live trial must still prove service/chat/
+tool health, no swap growth, acceptable host headroom, and no NVRM allocation
+failures.
 Likewise, explicitly selecting Marlin is our unvalidated conservative GB10
 correctness hypothesis because vLLM 0.20 predates later native SM121 FP4
 backend work. NVIDIA also supports automatic/VLLM_CUTLASS backend selection;
