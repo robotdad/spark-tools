@@ -326,7 +326,7 @@ def test_set_model_discovers_and_renders_exact_nvfp4_gemma_profile(sandbox):
     ) in rendered
     assert "VLLM_SERVE_CMD=''" in rendered
     assert "TP_SIZE=1" in rendered
-    assert "GPU_MEM_UTIL=0.50" in rendered
+    assert "GPU_MEM_UTIL=0.44" in rendered
     assert "MAX_MODEL_LEN=262144" in rendered
     rendered_env = {
         assignment.split("=", 1)[0]: assignment.split("=", 1)[1]
@@ -345,11 +345,39 @@ def test_set_model_discovers_and_renders_exact_nvfp4_gemma_profile(sandbox):
         "--max-num-seqs 2",
         "--trust-remote-code",
         "--moe-backend marlin",
+        "--enforce-eager",
     ):
         assert required in extra_args
     for excluded in ("--quantization", "--attention-backend", "--block-size"):
         assert excluded not in extra_args
     assert "systemctl " not in action_log(sandbox)
+
+
+def test_set_model_nvfp4_cli_memory_override_wins_over_eager_profile(sandbox):
+    model = "nvidia/Gemma-4-26B-A4B-NVFP4"
+    create_hf_cache(Path(sandbox[1]["HOME"]), model)
+    result = invoke(
+        sandbox,
+        "spark-set-model",
+        model,
+        "--node",
+        "alpha",
+        "--mem",
+        "0.42",
+        "--dry-run",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "GPU_MEM_UTIL=0.42" in result.stdout
+    assert "MAX_MODEL_LEN=262144" in result.stdout
+    rendered_env = {
+        assignment.split("=", 1)[0]: assignment.split("=", 1)[1]
+        for line in result.stdout.splitlines()
+        if "=" in line
+        for assignment in shlex.split(line)
+    }
+    assert "--max-num-seqs 2" in rendered_env["VLLM_EXTRA_ARGS"]
+    assert "--enforce-eager" in rendered_env["VLLM_EXTRA_ARGS"]
 
 
 def test_set_model_rejects_invalid_node_and_topology_before_actions(sandbox):

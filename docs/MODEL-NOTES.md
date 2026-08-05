@@ -56,9 +56,10 @@ When switching between NGC and Docker Hub images, the systemd service file
 | **block-size** | *omit* | `--block-size 128` crashes with Mamba cache alignment errors on hybrid architectures. |
 | **max-num-batched-tokens** | 4096 | Default 2048 is too small for MoE prefill. |
 | **max-num-seqs** | 2 | Low concurrency preserves one full native-context request rather than oversubscribing unified memory. |
-| **GPU memory utilization** | 0.50 | Unvalidated live hypothesis for a full native-context request with host headroom. |
+| **GPU memory utilization** | 0.44 | Full-context budget measured to provide 281,328 KV tokens. |
 | **MAX_MODEL_LEN** | 262144 | Gemma 4's native 256K context. This is a request limit, not the host-memory control. |
 | **kv-cache-dtype** | fp8 | Works. Warning about uncalibrated scales is cosmetic. |
+| **CUDA graphs** | disabled with `--enforce-eager` | Targeted workaround for repeatable graph-capture driver allocation failures. |
 | **MoE backend** | `marlin` | Our deployment choice, not an NVIDIA requirement. NVIDIA supports automatic/VLLM_CUTLASS or Marlin, and its official command omits `--moe-backend`. The checkpoint config selects ModelOpt quantization; omit explicit `--quantization`. |
 | **Weight format** | NVFP4 (17.50 GiB) | The full 25.2B model architecture remains available while weights use less unified memory. |
 | **Capabilities** | Multimodal (text + image), 256K native ctx | Vision via `--mm-processor-kwargs '{"max_soft_tokens": 560}'` for OCR quality. |
@@ -66,14 +67,22 @@ When switching between NGC and Docker Hub images, the systemd service file
 The profile renders this complete node-local environment:
 ```
 TP_SIZE=1
-GPU_MEM_UTIL=0.50
+GPU_MEM_UTIL=0.44
 MAX_MODEL_LEN=262144
-VLLM_EXTRA_ARGS="--enable-prefix-caching --kv-cache-dtype fp8 --enable-auto-tool-choice --tool-call-parser gemma4 --reasoning-parser gemma4 --max-num-batched-tokens 4096 --max-num-seqs 2 --trust-remote-code --moe-backend marlin"
+VLLM_EXTRA_ARGS="--enable-prefix-caching --kv-cache-dtype fp8 --enable-auto-tool-choice --tool-call-parser gemma4 --reasoning-parser gemma4 --max-num-batched-tokens 4096 --max-num-seqs 2 --trust-remote-code --moe-backend marlin --enforce-eager"
 ```
 
-The NVFP4 0.50 profile is not validated production state. Its live trial must
-prove the requested 262144-token KV capacity, service/chat/tool health, no
-swap growth, acceptable host headroom, and no NVRM allocation failures.
+The NVFP4 eager 0.44 profile is not validated production state. Two prior
+graph-capture trials passed full-context capacity and functional checks but
+logged `NV_ERR_NO_MEMORY` during CUDA graph capture: at 0.50 the model loaded
+17.97 GiB with 40.19 GiB of KV cache (351,136 tokens), and at 0.44 it loaded
+17.97 GiB with 32.2 GiB of KV cache (281,328 tokens). The latter proves that
+one 262144-token request fits with 19,184 tokens of KV margin. Host memory,
+swap, and PSI remained safe, so the repeatable driver allocation failure is
+targeted by `--enforce-eager`; CUDA graph capture is disabled. Eager execution
+trades throughput for startup stability. The next live trial must still prove
+service/chat/tool health, no swap growth, acceptable host headroom, and no
+NVRM allocation failures.
 Likewise, explicitly selecting Marlin is our unvalidated conservative GB10
 correctness hypothesis because vLLM 0.20 predates later native SM121 FP4
 backend work. NVIDIA also supports automatic/VLLM_CUTLASS backend selection;

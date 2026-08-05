@@ -107,7 +107,7 @@ class TestNvfp4GemmaProfile:
         )
         assert config["VLLM_SERVE_CMD"] == ""
         assert config["PROFILE_DEFAULT_TP_SIZE"] == "1"
-        assert config["PROFILE_DEFAULT_GPU_MEM_UTIL"] == "0.50"
+        assert config["PROFILE_DEFAULT_GPU_MEM_UTIL"] == "0.44"
         assert config["PROFILE_DEFAULT_MAX_MODEL_LEN"] == "262144"
 
     def test_complete_nvfp4_compatibility_arguments_and_exclusions(self, config):
@@ -116,7 +116,8 @@ class TestNvfp4GemmaProfile:
             "--enable-prefix-caching --kv-cache-dtype fp8 "
             "--enable-auto-tool-choice --tool-call-parser gemma4 "
             "--reasoning-parser gemma4 --max-num-batched-tokens 4096 "
-            "--max-num-seqs 2 --trust-remote-code --moe-backend marlin"
+            "--max-num-seqs 2 --trust-remote-code --moe-backend marlin "
+            "--enforce-eager"
         )
         for excluded in (
             "--quantization",
@@ -124,6 +125,16 @@ class TestNvfp4GemmaProfile:
             "--block-size",
         ):
             assert excluded not in args
+        assert "--enforce-eager" in args
+        assert "--cuda-graph" not in args
+
+    def test_eager_profile_documents_disabled_cuda_graph_capture(self):
+        profile = Path(NVFP4_GEMMA_PROFILE).read_text(encoding="utf-8")
+        notes = (Path(REPO_ROOT) / "docs/MODEL-NOTES.md").read_text(encoding="utf-8")
+
+        assert "--enforce-eager" in profile
+        assert "CUDA graph capture is disabled" in notes
+        assert "CUDA graphs enabled" not in notes
 
     def test_marlin_is_our_unvalidated_choice_not_an_nvidia_requirement(self):
         profile = Path(NVFP4_GEMMA_PROFILE).read_text(encoding="utf-8")
@@ -169,7 +180,9 @@ class TestNvfp4GemmaProfile:
         assert "nvidia/Gemma-4-26B-A4B-NVFP4" in combined
         assert "17.50 GiB" in combined
         assert "Blackwell" in combined
-        assert "0.50" in combined
+        assert "0.44" in combined
+        assert "281,328" in combined
+        assert "graph-capture" in combined
         assert "unvalidated" in combined
         assert "BF16" in combined
         assert "not recommended" in combined

@@ -72,7 +72,7 @@ def test_spark_mode_split_candidate_uses_nvfp4_defaults_without_generic_override
     )
 
     assert candidate["TP_SIZE"] == "1"
-    assert candidate["GPU_MEM_UTIL"] == "0.50"
+    assert candidate["GPU_MEM_UTIL"] == "0.44"
     assert candidate["MAX_MODEL_LEN"] == "262144"
 
 

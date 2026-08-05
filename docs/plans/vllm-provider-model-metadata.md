@@ -36,6 +36,14 @@ When Amplifier's routing matrix asks "which model can handle a 200K-token vision
 task?" the provider currently says "all of them, identically" and the answer is
 wrong.
 
+The NVFP4 Gemma provider metadata remains `262144`: the monad profile's 0.44
+trial measured 281,328 KV tokens, enough for one full native-context request.
+The prior 0.50 and 0.44 deployments instead hit repeatable NVIDIA allocation
+failures during CUDA graph capture. The next profile uses eager execution to
+disable CUDA graph capture, trading throughput for startup stability; it remains
+unvalidated until the next live trial completes without an NVRM allocation
+failure. This does not change the advertised context window.
+
 ## The fix, in one sentence
 
 Let users supply a `model_overrides` map in the provider config, merge it into the
