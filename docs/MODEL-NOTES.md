@@ -59,7 +59,7 @@ When switching between NGC and Docker Hub images, the systemd service file
 | **GPU memory utilization** | 0.50 | Unvalidated live hypothesis for a full native-context request with host headroom. |
 | **MAX_MODEL_LEN** | 262144 | Gemma 4's native 256K context. This is a request limit, not the host-memory control. |
 | **kv-cache-dtype** | fp8 | Works. Warning about uncalibrated scales is cosmetic. |
-| **MoE backend** | `marlin` | Required by NVIDIA's NVFP4 recipe. The checkpoint config selects ModelOpt quantization; omit explicit `--quantization`. |
+| **MoE backend** | `marlin` | Our deployment choice, not an NVIDIA requirement. NVIDIA supports automatic/VLLM_CUTLASS or Marlin, and its official command omits `--moe-backend`. The checkpoint config selects ModelOpt quantization; omit explicit `--quantization`. |
 | **Weight format** | NVFP4 (17.50 GiB) | The full 25.2B model architecture remains available while weights use less unified memory. |
 | **Capabilities** | Multimodal (text + image), 256K native ctx | Vision via `--mm-processor-kwargs '{"max_soft_tokens": 560}'` for OCR quality. |
 
@@ -74,6 +74,10 @@ VLLM_EXTRA_ARGS="--enable-prefix-caching --kv-cache-dtype fp8 --enable-auto-tool
 The NVFP4 0.50 profile is not validated production state. Its live trial must
 prove the requested 262144-token KV capacity, service/chat/tool health, no
 swap growth, acceptable host headroom, and no NVRM allocation failures.
+Likewise, explicitly selecting Marlin is our unvalidated conservative GB10
+correctness hypothesis because vLLM 0.20 predates later native SM121 FP4
+backend work. NVIDIA also supports automatic/VLLM_CUTLASS backend selection;
+its official command omits `--moe-backend`.
 
 The 49 GB BF16 `google/gemma-4-26B-A4B-it` remains as a compatibility profile
 with its conservative 0.70/64K defaults. A controlled 0.70 trial loaded the

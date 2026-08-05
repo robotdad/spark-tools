@@ -125,6 +125,22 @@ class TestNvfp4GemmaProfile:
         ):
             assert excluded not in args
 
+    def test_marlin_is_our_unvalidated_choice_not_an_nvidia_requirement(self):
+        profile = Path(NVFP4_GEMMA_PROFILE).read_text(encoding="utf-8")
+        notes = (Path(REPO_ROOT) / "docs/MODEL-NOTES.md").read_text(encoding="utf-8")
+        normalized_notes = " ".join(notes.split())
+
+        assert "deployment choice" in profile
+        assert "automatic/VLLM_CUTLASS or Marlin" in normalized_notes
+        assert "official command omits `--moe-backend`" in normalized_notes
+        assert (
+            "unvalidated conservative GB10 correctness hypothesis" in normalized_notes
+        )
+        assert (
+            "vLLM 0.20 predates later native SM121 FP4 backend work" in normalized_notes
+        )
+        assert "Required by NVIDIA" not in notes
+
     def test_provider_examples_match_the_nvfp4_deployed_context_exactly(self, config):
         with open(MODEL_METADATA_PLAN) as plan_file:
             plan = plan_file.read()
