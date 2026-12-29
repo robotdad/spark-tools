@@ -308,7 +308,7 @@ class TestPeerSymmetryAndConstraints(unittest.TestCase):
         self.assertIn("human_desktop_active", duc_heavy.blocking_reasons)
 
         # 4. When a Spark IS free, the Spark still outscores non-idle ducasse.
-        dyad_free = make_dyad(free_vram_gib=95.0, mem_available_gib=95.0)
+        dyad_free = make_dyad(free_vram_gib=95.0, mem_available_gib=95.0, include_prose_detector=False)
         d_spark = evaluate_placement(
             sdxl_req, [monad_saturated, dyad_free, ducasse_non_idle], [], now
         )

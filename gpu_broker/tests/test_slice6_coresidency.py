@@ -362,8 +362,11 @@ class Slice6CoResidencyTests(unittest.TestCase):
             capabilities=frozenset({"llm", "comfyui", "image-gen"}),
             residents=(
                 ResidentAllocation(
-                    workload_id="nemochonk-nano",
+                    allocation_id="alloc-monad-1",
                     host_id="monad",
+                    workload_id="nemochonk-nano",
+                    model_id="nemochonk-nano",
+                    endpoint_url="http://monad:8000/v1",
                     priority=PriorityTier.P1_INTERACTIVE,
                     state=ResidentState.ACTIVE,
                     memory_gib=100.0,
@@ -378,8 +381,11 @@ class Slice6CoResidencyTests(unittest.TestCase):
             capabilities=frozenset({"llm", "comfyui", "image-gen"}),
             residents=(
                 ResidentAllocation(
-                    workload_id="qwen4-35b",
+                    allocation_id="alloc-dyad-1",
                     host_id="dyad",
+                    workload_id="qwen4-35b",
+                    model_id="qwen4-35b",
+                    endpoint_url="http://dyad:8000/v1",
                     priority=PriorityTier.P1_INTERACTIVE,
                     state=ResidentState.ACTIVE,
                     memory_gib=100.0,
