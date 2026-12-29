@@ -78,3 +78,26 @@ def test_inventory_generates_valid_manifest(tmp_path):
     assert "acme/demo-llm" in repos
     assert repos["acme/demo-llm"]["bytes"] == 2048
     assert repos["acme/demo-llm"]["revisions"] == ["abc123"]
+
+
+def test_check_propagates_rsync_failure(tmp_path):
+    fake_bin = tmp_path / "fakebin"
+    fake_bin.mkdir()
+    fake_rsync = fake_bin / "rsync"
+    fake_rsync.write_text("#!/usr/bin/env bash\nexit 255\n", encoding="utf-8")
+    fake_rsync.chmod(0o755)
+
+    env = os.environ.copy()
+    env["PATH"] = f"{fake_bin}:{env.get('PATH', '')}"
+    env["SPARK_MODELS_ROOT"] = str(tmp_path / "models")
+
+    proc = subprocess.run(
+        [str(SCRIPT), "--check", "--peer", "169.254.0.1", "--no-qsfp"],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert proc.returncode == 255
+    assert "[OK]" not in proc.stdout
+    assert "[ERROR]" in proc.stderr

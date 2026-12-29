@@ -328,8 +328,16 @@ sync_pair() {
     fi
 
     if [[ "${ACTION}" == "check" ]]; then
-        local diff_out
+        local diff_out=""
+        local rc=0
+        set +e
         diff_out="$(rsync -aHn --itemize-changes -e "${SSH_CMD}" "${src}" "${dst}")"
+        rc=$?
+        set -e
+        if [[ "${rc}" -ne 0 ]]; then
+            echo "[ERROR] ${label}: rsync check failed against ${PEER_HOST} (${TARGET_HOST}) (exit ${rc})" >&2
+            return "${rc}"
+        fi
         if [[ -z "${diff_out}" ]]; then
             echo "[OK] ${label}: in sync with ${PEER_HOST} (${TARGET_HOST})"
             return 0
@@ -347,13 +355,21 @@ sync_pair() {
 }
 
 status=0
-if ! sync_pair "image-gen" "${IMAGE_GEN_DIR}" "~/models/image-gen"; then
-    status=$?
+set +e
+sync_pair "image-gen" "${IMAGE_GEN_DIR}" "~/models/image-gen"
+rc=$?
+set -e
+if [[ "${rc}" -ne 0 ]]; then
+    status="${rc}"
 fi
 
 if [[ "${INCLUDE_HF}" == "true" ]]; then
-    if ! sync_pair "hf-hub" "${HF_HUB_DIR}" "~/.cache/huggingface/hub"; then
-        status=$?
+    set +e
+    sync_pair "hf-hub" "${HF_HUB_DIR}" "~/.cache/huggingface/hub"
+    rc=$?
+    set -e
+    if [[ "${rc}" -ne 0 ]]; then
+        status="${rc}"
     fi
 fi
 
