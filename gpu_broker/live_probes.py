@@ -109,11 +109,11 @@ def default_fleet_profiles() -> dict[str, HostProfile]:
             gpu_model="Apple M4 Max",
             total_vram_gib=128.0,
             unified_memory=True,
-            runtimes=frozenset({"mlx", "ollama"}),
+            runtimes=frozenset({"mlx"}),
             shadow_guard_mode=GuardMode.NONE,
             allow_automatic_spillover=False,
             is_workstation=True,
-            max_usable_vram_gib=None,
+            max_usable_vram_gib=64.0,
             min_disk_free_gib=0.0,
             max_age_seconds=90.0,
             timeout_seconds=4.0,
@@ -847,11 +847,51 @@ class MachenZeroSshProbe:
         )
 
 
+class MachenHttpReadinessLoader:
+    """Strictly zero-SSH HTTP readiness loader for `machen` over Tailscale.
+
+    Performs a bounded read-only GET against the privacy-minimal `macos_readiness_v1`
+    endpoint (e.g. `http://machen:8099/readiness` or `$MACHEN_READINESS_URL`). Fails closed (`None`)
+    on timeout or network error and never invokes SSH.
+    """
+
+    def __init__(
+        self,
+        url: str | None = None,
+        *,
+        timeout_seconds: float = 2.5,
+    ) -> None:
+        import os
+
+        self.url = url or os.environ.get("MACHEN_READINESS_URL", "http://machen:8099/readiness")
+        self.timeout_seconds = timeout_seconds
+
+    def __call__(self) -> MachenRawPayload | None:
+        import urllib.request
+
+        try:
+            req = urllib.request.Request(self.url, headers={"Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:
+                if getattr(resp, "status", 200) != 200:
+                    return None
+                raw_json = resp.read().decode("utf-8", "replace")
+            return MachenRawPayload(
+                observed_at=datetime.now(timezone.utc),
+                reach_liveness_ok=True,
+                reach_version=None,
+                readiness_payload_json=raw_json,
+                ssh_probe_attempted=False,
+            )
+        except Exception:
+            return None
+
+
 def build_live_fleet_collector(
     *,
     host_ids: Iterable[str] | None = None,
     ssh_binary: str = "/usr/bin/ssh",
     machen_readiness_loader: Callable[[], MachenRawPayload | None] | None = None,
+    machen_readiness_url: str | None = None,
 ) -> FleetTelemetryCollector:
     """Construct a `FleetTelemetryCollector` wired to live read-only host probes.
 
@@ -891,10 +931,13 @@ def build_live_fleet_collector(
                 )
             )
         elif hid == "machen":
+            loader = machen_readiness_loader
+            if loader is None and machen_readiness_url:
+                loader = MachenHttpReadinessLoader(url=machen_readiness_url)
             adapters.append(
                 MachenTelemetryAdapter(
                     profile,
-                    MachenZeroSshProbe(readiness_loader=machen_readiness_loader),
+                    MachenZeroSshProbe(readiness_loader=loader),
                 )
             )
     return FleetTelemetryCollector(adapters)

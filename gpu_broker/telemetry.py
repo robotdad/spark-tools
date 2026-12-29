@@ -1823,6 +1823,38 @@ class MachenTelemetryAdapter(HostTelemetryAdapter):
             if free_vram_gib is not None:
                 free_vram_gib = 0.0
 
+        # Optional MLX model metadata inside the zero-SSH readiness payload.
+        if isinstance(data.get("mlx_cached_models"), list):
+            for m in data["mlx_cached_models"]:
+                if isinstance(m, str) and m.strip():
+                    cached_models.add(m.strip())
+        if isinstance(data.get("mlx_warm_models"), list):
+            for m in data["mlx_warm_models"]:
+                if isinstance(m, str) and m.strip():
+                    warm_models.add(m.strip())
+        if isinstance(data.get("mlx_warm_endpoints"), dict):
+            for k, v in data["mlx_warm_endpoints"].items():
+                if isinstance(k, str) and isinstance(v, str) and k.strip() and v.strip():
+                    warm_endpoints[k.strip()] = v.strip()
+
+        # Optional power-source / battery guardrails for work-laptop protection.
+        power_source = str(data.get("power_source") or "").strip().lower()
+        battery_pct_raw = data.get("battery_pct")
+        battery_pct: float | None = None
+        if battery_pct_raw is not None:
+            try:
+                bval = float(battery_pct_raw)
+                if math.isfinite(bval) and 0.0 <= bval <= 100.0:
+                    battery_pct = bval
+            except (TypeError, ValueError):
+                warnings.append("invalid_macos_battery_pct")
+        if power_source == "battery":
+            warnings.append("macos_on_battery")
+            if battery_pct is not None and battery_pct < 25.0:
+                warnings.append("macos_low_battery_clamp")
+                if free_vram_gib is not None:
+                    free_vram_gib = 0.0
+
         disk_free_gib: float | None = None
         disk_used_pct: float | None = None
         if "disk_free_gib" in data and data["disk_free_gib"] is not None:

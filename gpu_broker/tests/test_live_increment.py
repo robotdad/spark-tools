@@ -238,6 +238,63 @@ NVIDIA GeForce RTX 4080, 16376, 10312, 5734, 12
         self.assertIn(snap.telemetry_confidence.value, {"unreachable", "liveness_only"})
 
 
+
+    def test_machen_battery_and_mlx_metadata(self) -> None:
+        from gpu_broker.telemetry import MachenRawPayload, MachenTelemetryAdapter
+        from gpu_broker.live_probes import MachenZeroSshProbe, default_fleet_profiles
+        from datetime import datetime, timezone
+        import json
+
+        now = datetime.now(timezone.utc)
+        profile = default_fleet_profiles()["machen"]
+        self.assertEqual(profile.max_usable_vram_gib, 64.0)
+        self.assertIn("mlx", profile.runtimes)
+
+        # Normal battery (74%): emits warning, remains schedulable if explicitly targeted.
+        payload_ok = MachenRawPayload(
+            observed_at=now,
+            reach_liveness_ok=True,
+            reach_version=None,
+            readiness_payload_json=json.dumps({
+                "observed_at": now.isoformat(),
+                "probe_kind": "macos_readiness_v1",
+                "total_memory_gib": 128.0,
+                "mem_available_gib": 74.0,
+                "memory_pressure": "normal",
+                "power_source": "battery",
+                "battery_pct": 74,
+                "mlx_cached_models": ["qwen4-35b", "inkling-2-mini"],
+                "mlx_warm_models": ["qwen4-35b"],
+                "mlx_warm_endpoints": {"qwen4-35b": "http://machen:8000/v1"},
+            }),
+            ssh_probe_attempted=False,
+        )
+        snap, diag = MachenTelemetryAdapter(profile, MachenZeroSshProbe(lambda: payload_ok)).collect_host(now)
+        self.assertEqual(snap.free_vram_gib, 74.0)
+        self.assertIn("macos_on_battery", diag.warnings)
+        self.assertNotIn("macos_low_battery_clamp", diag.warnings)
+        self.assertIn("qwen4-35b", snap.warm_models)
+
+        # Low battery (<25%): clamps free_vram_gib to 0.0 to protect work laptop.
+        payload_low = MachenRawPayload(
+            observed_at=now,
+            reach_liveness_ok=True,
+            reach_version=None,
+            readiness_payload_json=json.dumps({
+                "observed_at": now.isoformat(),
+                "probe_kind": "macos_readiness_v1",
+                "total_memory_gib": 128.0,
+                "mem_available_gib": 74.0,
+                "memory_pressure": "normal",
+                "power_source": "battery",
+                "battery_pct": 18,
+            }),
+            ssh_probe_attempted=False,
+        )
+        snap_low, diag_low = MachenTelemetryAdapter(profile, MachenZeroSshProbe(lambda: payload_low)).collect_host(now)
+        self.assertEqual(snap_low.free_vram_gib, 0.0)
+        self.assertIn("macos_low_battery_clamp", diag_low.warnings)
+
 class BackfillCoordinationAndStdioTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmpdir = tempfile.TemporaryDirectory()
