@@ -330,32 +330,42 @@ def collect_metrics() -> str:
     docker_map = _docker_vllm_map()
     apps = _read_compute_apps()
 
+    # Inspect active-media.json marker first so live GPU PIDs merge cleanly (no duplicate series)
+    active_marker = _read_active_media_marker()
+    marker_pid = int(active_marker.get("pid", 0)) if active_marker else 0
+    marker_key = (
+        str(active_marker.get("model", "unknown-media")),
+        str(active_marker.get("kind", "image")),
+        str(active_marker.get("runtime", "diffusers")),
+        str(active_marker.get("unit", "media-job")),
+    ) if active_marker else None
+
     # Aggregate active workloads by (workload, kind, runtime, unit)
     workloads: dict[tuple[str, str, str, str], dict[str, int]] = {}
+    seen_marker = False
     for app in apps:
         pid = app["pid"]
-        meta = _classify_process(pid, app["name"], docker_map)
-        key = (meta["workload"], meta["kind"], meta["runtime"], meta["unit"])
+        if marker_key and marker_pid > 0 and pid == marker_pid:
+            key = marker_key
+            kind = marker_key[1]
+            seen_marker = True
+        else:
+            meta = _classify_process(pid, app["name"], docker_map)
+            key = (meta["workload"], meta["kind"], meta["runtime"], meta["unit"])
+            kind = meta["kind"]
         rss = _proc_rss_bytes(pid)
         cg_cur, cg_peak = _cgroup_memory_stats(_proc_cgroup(pid))
-        effective_rss = max(rss, cg_cur) if meta["kind"] in ("image", "video", "render") else (rss or cg_cur)
+        effective_rss = max(rss, cg_cur) if kind in ("image", "video", "render") else (rss or cg_cur)
         entry = workloads.setdefault(key, {"rss": 0, "vram": 0, "peak": 0})
         entry["rss"] += effective_rss
         entry["vram"] += app["vram_bytes"]
         entry["peak"] = max(entry["peak"], cg_peak, effective_rss, app["vram_bytes"])
 
-    # Also inspect active-media.json marker (captures CPU/model-loading phase before CUDA alloc)
-    active_marker = _read_active_media_marker()
-    if active_marker:
-        w_name = str(active_marker.get("model", "unknown-media"))
-        w_kind = str(active_marker.get("kind", "image"))
-        w_rt = str(active_marker.get("runtime", "diffusers"))
-        w_unit = str(active_marker.get("unit", "media-job"))
-        key = (w_name, w_kind, w_rt, w_unit)
-        pid = int(active_marker.get("pid", 0))
-        rss = _proc_rss_bytes(pid) if pid > 0 else 0
-        cg_cur, cg_peak = _cgroup_memory_stats(_proc_cgroup(pid)) if pid > 0 else (0, 0)
-        entry = workloads.setdefault(key, {"rss": 0, "vram": 0, "peak": 0})
+    # Also capture CPU/model-loading phase before CUDA allocation appears in nvidia-smi
+    if active_marker and marker_key and not seen_marker:
+        rss = _proc_rss_bytes(marker_pid) if marker_pid > 0 else 0
+        cg_cur, cg_peak = _cgroup_memory_stats(_proc_cgroup(marker_pid)) if marker_pid > 0 else (0, 0)
+        entry = workloads.setdefault(marker_key, {"rss": 0, "vram": 0, "peak": 0})
         entry["rss"] = max(entry["rss"], rss, cg_cur)
         entry["peak"] = max(entry["peak"], cg_peak, entry["rss"], entry["vram"])
 
