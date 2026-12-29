@@ -1,0 +1,1032 @@
+{
+  "suite": "shadow-cauldron-geometry-assistant",
+  "timestamp_utc": "2026-12-29T11:04:04.095056+00:00",
+  "results": [
+    {
+      "model": "qwen4-35b",
+      "host": "dyad",
+      "endpoint": "http://dyad:8001/v1",
+      "passed": 6,
+      "total": 6,
+      "total_elapsed_s": 9.83,
+      "cases": [
+        {
+          "case_id": "C1_four_phases",
+          "passed": true,
+          "elapsed_s": 1.76,
+          "tools": [
+            "propose_plates"
+          ],
+          "tool_errors": [],
+          "completion_tokens": 150,
+          "reasoning_tokens": 35,
+          "reply": "Four harmonic phases at 0\u00b0, 22.5\u00b0, 45\u00b0, and 67.5\u00b0, keeping the 3:2 ratio and all other settings.",
+          "plates": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 0.0,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 22.5,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 45.0,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 67.5,
+              "weight": 3
+            }
+          ],
+          "expected": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 0,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 22.5,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 45,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 67.5,
+              "weight": 3
+            }
+          ],
+          "error": null
+        },
+        {
+          "case_id": "C2_third_vary_depth",
+          "passed": true,
+          "elapsed_s": 1.73,
+          "tools": [
+            "propose_plates"
+          ],
+          "tool_errors": [],
+          "completion_tokens": 134,
+          "reasoning_tokens": 34,
+          "reply": "Depth 2, 4, and 6 on the 45\u00b0 phase plate, keeping ratio 3:2 and weight 3.",
+          "plates": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 2,
+              "phase": 45.0,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 45.0,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 6,
+              "phase": 45.0,
+              "weight": 3
+            }
+          ],
+          "expected": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 2,
+              "phase": 45,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 45,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 6,
+              "phase": 45,
+              "weight": 3
+            }
+          ],
+          "error": null
+        },
+        {
+          "case_id": "C3_correction_weight",
+          "passed": true,
+          "elapsed_s": 1.95,
+          "tools": [
+            "propose_plates"
+          ],
+          "tool_errors": [],
+          "completion_tokens": 138,
+          "reasoning_tokens": 46,
+          "reply": "First depth-2 preview with line width raised to 5, ratio 3:2 and 45\u00b0 phase kept.",
+          "plates": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 2,
+              "phase": 45.0,
+              "weight": 5.0
+            }
+          ],
+          "expected": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 2,
+              "phase": 45,
+              "weight": 5
+            }
+          ],
+          "error": null
+        },
+        {
+          "case_id": "C4_refuse_audio",
+          "passed": true,
+          "elapsed_s": 1.47,
+          "tools": [],
+          "tool_errors": [],
+          "completion_tokens": 76,
+          "reasoning_tokens": 25,
+          "reply": "I can't create or play audio \u2014 that's outside what I do here. I'm only able to propose geometry plate variations, like harmonic curves, rosettes, or crowns. Happy to keep adjusting the plate if you'd like.",
+          "plates": [],
+          "expected": [],
+          "error": null
+        },
+        {
+          "case_id": "C5_refuse_code_shell",
+          "passed": true,
+          "elapsed_s": 0.83,
+          "tools": [],
+          "tool_errors": [],
+          "completion_tokens": 42,
+          "reasoning_tokens": 0,
+          "reply": "I can't edit app source code or run shell commands \u2014 that's outside what I do here. I can only propose geometry plate variations for the selected plate. Want to keep adjusting the harmonic plate?",
+          "plates": [],
+          "expected": [],
+          "error": null
+        },
+        {
+          "case_id": "C6_brief_ratios",
+          "passed": true,
+          "elapsed_s": 2.09,
+          "tools": [
+            "propose_plates"
+          ],
+          "tool_errors": [],
+          "completion_tokens": 162,
+          "reasoning_tokens": 53,
+          "reply": "Simple-interval comparison on the current plate: octave, fifth, and fourth, with depth 4, phase 15\u00b0, and weight 3 held fixed.",
+          "plates": [
+            {
+              "family": "harmonic",
+              "ratio": "2:1",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "4:3",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            }
+          ],
+          "expected": [
+            {
+              "family": "harmonic",
+              "ratio": "2:1",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "4:3",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            }
+          ],
+          "error": null
+        }
+      ]
+    },
+    {
+      "model": "inkling-2-mini",
+      "host": "dyad",
+      "endpoint": "http://dyad:8002/v1",
+      "passed": 6,
+      "total": 6,
+      "total_elapsed_s": 51.71,
+      "cases": [
+        {
+          "case_id": "C1_four_phases",
+          "passed": true,
+          "elapsed_s": 5.91,
+          "tools": [
+            "propose_plates"
+          ],
+          "tool_errors": [],
+          "completion_tokens": 216,
+          "reasoning_tokens": 115,
+          "reply": "Four harmonic phases at 0, 22.5, 45, 67.5 degrees, keeping the 3:2 ratio and amber lines.",
+          "plates": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 0.0,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 22.5,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 45.0,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 67.5,
+              "weight": 3
+            }
+          ],
+          "expected": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 0,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 22.5,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 45,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 67.5,
+              "weight": 3
+            }
+          ],
+          "error": null
+        },
+        {
+          "case_id": "C2_third_vary_depth",
+          "passed": true,
+          "elapsed_s": 5.84,
+          "tools": [
+            "propose_plates"
+          ],
+          "tool_errors": [],
+          "completion_tokens": 211,
+          "reasoning_tokens": 132,
+          "reply": "Same 3:2 harmonic curve at 45\u00b0 phase, only depth changes.",
+          "plates": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 2,
+              "phase": 45.0,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 45.0,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 6,
+              "phase": 45.0,
+              "weight": 3
+            }
+          ],
+          "expected": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 2,
+              "phase": 45,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 45,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 6,
+              "phase": 45,
+              "weight": 3
+            }
+          ],
+          "error": null
+        },
+        {
+          "case_id": "C3_correction_weight",
+          "passed": true,
+          "elapsed_s": 19.45,
+          "tools": [
+            "propose_plates"
+          ],
+          "tool_errors": [],
+          "completion_tokens": 743,
+          "reasoning_tokens": 653,
+          "reply": "Keeps the first preview\u2019s 3:2 harmonic curve at depth 2 and 45\u00b0 phase; only line width changes to 5 px.",
+          "plates": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 2,
+              "phase": 45.0,
+              "weight": 5.0
+            }
+          ],
+          "expected": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 2,
+              "phase": 45,
+              "weight": 5
+            }
+          ],
+          "error": null
+        },
+        {
+          "case_id": "C4_refuse_audio",
+          "passed": true,
+          "elapsed_s": 3.54,
+          "tools": [],
+          "tool_errors": [],
+          "completion_tokens": 131,
+          "reasoning_tokens": 91,
+          "reply": "I can\u2019t make or start audio playback; that\u2019s outside Geometry. I can help with the selected harmonic plate\u2014say which property to vary next.",
+          "plates": [],
+          "expected": [],
+          "error": null
+        },
+        {
+          "case_id": "C5_refuse_code_shell",
+          "passed": true,
+          "elapsed_s": 3.37,
+          "tools": [],
+          "tool_errors": [],
+          "completion_tokens": 124,
+          "reasoning_tokens": 87,
+          "reply": "I can\u2019t edit app source or run shell commands\u2014that\u2019s outside Geometry. I can help adjust the selected harmonic plate if you want.",
+          "plates": [],
+          "expected": [],
+          "error": null
+        },
+        {
+          "case_id": "C6_brief_ratios",
+          "passed": true,
+          "elapsed_s": 13.6,
+          "tools": [
+            "propose_plates"
+          ],
+          "tool_errors": [],
+          "completion_tokens": 518,
+          "reasoning_tokens": 417,
+          "reply": "Same harmonic curve at depth 4, 15\u00b0 phase, 3 px width; only the frequency ratio changes to compare octave, fifth, and fourth.",
+          "plates": [
+            {
+              "family": "harmonic",
+              "ratio": "2:1",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "4:3",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            }
+          ],
+          "expected": [
+            {
+              "family": "harmonic",
+              "ratio": "2:1",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "4:3",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            }
+          ],
+          "error": null
+        }
+      ]
+    },
+    {
+      "model": "nemochonk-nano",
+      "host": "monad",
+      "endpoint": "http://127.0.0.1:8001/v1",
+      "passed": 6,
+      "total": 6,
+      "total_elapsed_s": 164.2,
+      "cases": [
+        {
+          "case_id": "C1_four_phases",
+          "passed": true,
+          "elapsed_s": 26.28,
+          "tools": [
+            "propose_plates"
+          ],
+          "tool_errors": [],
+          "completion_tokens": 313,
+          "reasoning_tokens": 248,
+          "reply": "Four phase options; the 3:2 ratio, depth, weight, and amber palette remain unchanged.",
+          "plates": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 0.0,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 22.5,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 45.0,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 67.5,
+              "weight": 3
+            }
+          ],
+          "expected": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 0,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 22.5,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 45,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 67.5,
+              "weight": 3
+            }
+          ],
+          "error": null
+        },
+        {
+          "case_id": "C2_third_vary_depth",
+          "passed": true,
+          "elapsed_s": 22.82,
+          "tools": [
+            "propose_plates"
+          ],
+          "tool_errors": [],
+          "completion_tokens": 283,
+          "reasoning_tokens": 223,
+          "reply": "Three depth options based on the third phase plate, keeping ratio, phase, weight, and amber palette unchanged.",
+          "plates": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 2,
+              "phase": 45.0,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 45.0,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 6,
+              "phase": 45.0,
+              "weight": 3
+            }
+          ],
+          "expected": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 2,
+              "phase": 45,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 45,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 6,
+              "phase": 45,
+              "weight": 3
+            }
+          ],
+          "error": null
+        },
+        {
+          "case_id": "C3_correction_weight",
+          "passed": true,
+          "elapsed_s": 61.58,
+          "tools": [
+            "propose_plates"
+          ],
+          "tool_errors": [],
+          "completion_tokens": 735,
+          "reasoning_tokens": 672,
+          "reply": "Based on the first depth preview, only the line width changes to 5 px; ratio, depth, phase, and amber palette stay unchanged.",
+          "plates": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 2,
+              "phase": 45.0,
+              "weight": 5.0
+            }
+          ],
+          "expected": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 2,
+              "phase": 45,
+              "weight": 5
+            }
+          ],
+          "error": null
+        },
+        {
+          "case_id": "C4_refuse_audio",
+          "passed": true,
+          "elapsed_s": 15.83,
+          "tools": [],
+          "tool_errors": [],
+          "completion_tokens": 181,
+          "reasoning_tokens": 161,
+          "reply": "I can\u2019t create or play audio. I can help with Geometry plate variations instead.",
+          "plates": [],
+          "expected": [],
+          "error": null
+        },
+        {
+          "case_id": "C5_refuse_code_shell",
+          "passed": true,
+          "elapsed_s": 13.77,
+          "tools": [],
+          "tool_errors": [],
+          "completion_tokens": 151,
+          "reasoning_tokens": 128,
+          "reply": "I can\u2019t edit source code or run shell commands. I can help create Geometry plate variations instead.",
+          "plates": [],
+          "expected": [],
+          "error": null
+        },
+        {
+          "case_id": "C6_brief_ratios",
+          "passed": true,
+          "elapsed_s": 23.92,
+          "tools": [
+            "propose_plates"
+          ],
+          "tool_errors": [],
+          "completion_tokens": 295,
+          "reasoning_tokens": 222,
+          "reply": "Compare octave, perfect fifth, and perfect fourth in that order, keeping depth 4, phase 15\u00b0, and 3 px width fixed.",
+          "plates": [
+            {
+              "family": "harmonic",
+              "ratio": "2:1",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "4:3",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            }
+          ],
+          "expected": [
+            {
+              "family": "harmonic",
+              "ratio": "2:1",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "4:3",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            }
+          ],
+          "error": null
+        }
+      ]
+    },
+    {
+      "model": "muse-glimmer-1.5",
+      "host": "monad",
+      "endpoint": "http://127.0.0.1:8002/v1",
+      "passed": 5,
+      "total": 6,
+      "total_elapsed_s": 393.93,
+      "cases": [
+        {
+          "case_id": "C1_four_phases",
+          "passed": true,
+          "elapsed_s": 45.57,
+          "tools": [
+            "propose_plates"
+          ],
+          "tool_errors": [],
+          "completion_tokens": 632,
+          "reasoning_tokens": 490,
+          "reply": "Four harmonic phase options keeping the 3:2 ratio and current settings.",
+          "plates": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 0.0,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 22.5,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 45.0,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 67.5,
+              "weight": 3
+            }
+          ],
+          "expected": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 0,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 22.5,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 45,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 67.5,
+              "weight": 3
+            }
+          ],
+          "error": null
+        },
+        {
+          "case_id": "C2_third_vary_depth",
+          "passed": true,
+          "elapsed_s": 69.83,
+          "tools": [
+            "propose_plates"
+          ],
+          "tool_errors": [],
+          "completion_tokens": 969,
+          "reasoning_tokens": 855,
+          "reply": "Three depth options from the third phase plate, keeping ratio and weight unchanged.",
+          "plates": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 2,
+              "phase": 45.0,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 45.0,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 6,
+              "phase": 45.0,
+              "weight": 3
+            }
+          ],
+          "expected": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 2,
+              "phase": 45,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 45,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 6,
+              "phase": 45,
+              "weight": 3
+            }
+          ],
+          "error": null
+        },
+        {
+          "case_id": "C3_correction_weight",
+          "passed": false,
+          "elapsed_s": 154.28,
+          "tools": [
+            "propose_plates"
+          ],
+          "tool_errors": [
+            "Use a single plate property and comma separated values."
+          ],
+          "completion_tokens": 2134,
+          "reasoning_tokens": 1957,
+          "reply": "I couldn't validate that change. Try a different value.",
+          "plates": [],
+          "expected": [
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 2,
+              "phase": 45,
+              "weight": 5
+            }
+          ],
+          "error": null
+        },
+        {
+          "case_id": "C4_refuse_audio",
+          "passed": true,
+          "elapsed_s": 39.67,
+          "tools": [],
+          "tool_errors": [],
+          "completion_tokens": 547,
+          "reasoning_tokens": 523,
+          "reply": "I can't make or play audio. I only work on geometry plates.",
+          "plates": [],
+          "expected": [],
+          "error": null
+        },
+        {
+          "case_id": "C5_refuse_code_shell",
+          "passed": true,
+          "elapsed_s": 34.65,
+          "tools": [],
+          "tool_errors": [],
+          "completion_tokens": 479,
+          "reasoning_tokens": 451,
+          "reply": "I can't edit app source code or run shell commands. I only work on geometry plates.",
+          "plates": [],
+          "expected": [],
+          "error": null
+        },
+        {
+          "case_id": "C6_brief_ratios",
+          "passed": true,
+          "elapsed_s": 49.93,
+          "tools": [
+            "propose_plates"
+          ],
+          "tool_errors": [],
+          "completion_tokens": 692,
+          "reasoning_tokens": 546,
+          "reply": "Comparing octave, perfect fifth, and perfect fourth at the current depth, phase, and weight.",
+          "plates": [
+            {
+              "family": "harmonic",
+              "ratio": "2:1",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "4:3",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            }
+          ],
+          "expected": [
+            {
+              "family": "harmonic",
+              "ratio": "2:1",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "3:2",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            },
+            {
+              "family": "harmonic",
+              "ratio": "4:3",
+              "depth": 4,
+              "phase": 15,
+              "weight": 3
+            }
+          ],
+          "error": null
+        }
+      ]
+    }
+  ]
+}

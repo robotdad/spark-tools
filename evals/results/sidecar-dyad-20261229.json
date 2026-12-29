@@ -1,0 +1,254 @@
+{
+  "suite": "sidecar-triage-extract-review-sql",
+  "timestamp_utc": "2026-12-29T10:08:57.566529+00:00",
+  "results": [
+    {
+      "label": "qwen4-35b (dyad)",
+      "endpoint": "http://dyad:8001/v1",
+      "model": "qwen4-35b",
+      "reasoning_effort": null,
+      "passed": 6,
+      "total": 6,
+      "total_elapsed_s": 32.37,
+      "total_completion_tokens": 2765,
+      "total_reasoning_tokens": 1604,
+      "effective_tps": 85.4,
+      "tasks": [
+        {
+          "task": "S1_log_triage",
+          "passed": true,
+          "elapsed_s": 4.42,
+          "completion_tokens": 355,
+          "reasoning_tokens": 135,
+          "notes": []
+        },
+        {
+          "task": "S2_intent_router",
+          "passed": true,
+          "elapsed_s": 2.56,
+          "completion_tokens": 242,
+          "reasoning_tokens": 109,
+          "notes": []
+        },
+        {
+          "task": "S3_code_patch_review",
+          "passed": true,
+          "elapsed_s": 7.57,
+          "completion_tokens": 567,
+          "reasoning_tokens": 147,
+          "notes": []
+        },
+        {
+          "task": "S4_structured_extract",
+          "passed": true,
+          "elapsed_s": 4.11,
+          "completion_tokens": 363,
+          "reasoning_tokens": 233,
+          "notes": []
+        },
+        {
+          "task": "S5_sqlite_query",
+          "passed": true,
+          "elapsed_s": 3.82,
+          "completion_tokens": 295,
+          "reasoning_tokens": 206,
+          "notes": []
+        },
+        {
+          "task": "S6_concise_handoff",
+          "passed": true,
+          "elapsed_s": 9.89,
+          "completion_tokens": 943,
+          "reasoning_tokens": 774,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "label": "inkling-2-mini (none)",
+      "endpoint": "http://dyad:8002/v1",
+      "model": "inkling-2-mini",
+      "reasoning_effort": "none",
+      "passed": 6,
+      "total": 6,
+      "total_elapsed_s": 90.03,
+      "total_completion_tokens": 3503,
+      "total_reasoning_tokens": 2573,
+      "effective_tps": 38.9,
+      "tasks": [
+        {
+          "task": "S1_log_triage",
+          "passed": true,
+          "elapsed_s": 13.51,
+          "completion_tokens": 520,
+          "reasoning_tokens": 357,
+          "notes": []
+        },
+        {
+          "task": "S2_intent_router",
+          "passed": true,
+          "elapsed_s": 8.15,
+          "completion_tokens": 319,
+          "reasoning_tokens": 205,
+          "notes": []
+        },
+        {
+          "task": "S3_code_patch_review",
+          "passed": true,
+          "elapsed_s": 24.54,
+          "completion_tokens": 951,
+          "reasoning_tokens": 741,
+          "notes": []
+        },
+        {
+          "task": "S4_structured_extract",
+          "passed": true,
+          "elapsed_s": 14.21,
+          "completion_tokens": 557,
+          "reasoning_tokens": 394,
+          "notes": []
+        },
+        {
+          "task": "S5_sqlite_query",
+          "passed": true,
+          "elapsed_s": 10.62,
+          "completion_tokens": 418,
+          "reasoning_tokens": 330,
+          "notes": []
+        },
+        {
+          "task": "S6_concise_handoff",
+          "passed": true,
+          "elapsed_s": 19.0,
+          "completion_tokens": 738,
+          "reasoning_tokens": 546,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "label": "inkling-2-mini (low)",
+      "endpoint": "http://dyad:8002/v1",
+      "model": "inkling-2-mini",
+      "reasoning_effort": "low",
+      "passed": 6,
+      "total": 6,
+      "total_elapsed_s": 65.31,
+      "total_completion_tokens": 2525,
+      "total_reasoning_tokens": 1664,
+      "effective_tps": 38.7,
+      "tasks": [
+        {
+          "task": "S1_log_triage",
+          "passed": true,
+          "elapsed_s": 7.86,
+          "completion_tokens": 297,
+          "reasoning_tokens": 169,
+          "notes": []
+        },
+        {
+          "task": "S2_intent_router",
+          "passed": true,
+          "elapsed_s": 7.01,
+          "completion_tokens": 272,
+          "reasoning_tokens": 158,
+          "notes": []
+        },
+        {
+          "task": "S3_code_patch_review",
+          "passed": true,
+          "elapsed_s": 12.32,
+          "completion_tokens": 474,
+          "reasoning_tokens": 271,
+          "notes": []
+        },
+        {
+          "task": "S4_structured_extract",
+          "passed": true,
+          "elapsed_s": 11.27,
+          "completion_tokens": 439,
+          "reasoning_tokens": 276,
+          "notes": []
+        },
+        {
+          "task": "S5_sqlite_query",
+          "passed": true,
+          "elapsed_s": 9.36,
+          "completion_tokens": 364,
+          "reasoning_tokens": 274,
+          "notes": []
+        },
+        {
+          "task": "S6_concise_handoff",
+          "passed": true,
+          "elapsed_s": 17.49,
+          "completion_tokens": 679,
+          "reasoning_tokens": 516,
+          "notes": []
+        }
+      ]
+    },
+    {
+      "label": "inkling-2-mini (high)",
+      "endpoint": "http://dyad:8002/v1",
+      "model": "inkling-2-mini",
+      "reasoning_effort": "high",
+      "passed": 6,
+      "total": 6,
+      "total_elapsed_s": 147.91,
+      "total_completion_tokens": 5729,
+      "total_reasoning_tokens": 4727,
+      "effective_tps": 38.7,
+      "tasks": [
+        {
+          "task": "S1_log_triage",
+          "passed": true,
+          "elapsed_s": 24.02,
+          "completion_tokens": 923,
+          "reasoning_tokens": 757,
+          "notes": []
+        },
+        {
+          "task": "S2_intent_router",
+          "passed": true,
+          "elapsed_s": 10.14,
+          "completion_tokens": 396,
+          "reasoning_tokens": 282,
+          "notes": []
+        },
+        {
+          "task": "S3_code_patch_review",
+          "passed": true,
+          "elapsed_s": 33.36,
+          "completion_tokens": 1289,
+          "reasoning_tokens": 995,
+          "notes": []
+        },
+        {
+          "task": "S4_structured_extract",
+          "passed": true,
+          "elapsed_s": 15.06,
+          "completion_tokens": 587,
+          "reasoning_tokens": 424,
+          "notes": []
+        },
+        {
+          "task": "S5_sqlite_query",
+          "passed": true,
+          "elapsed_s": 20.48,
+          "completion_tokens": 799,
+          "reasoning_tokens": 709,
+          "notes": []
+        },
+        {
+          "task": "S6_concise_handoff",
+          "passed": true,
+          "elapsed_s": 44.85,
+          "completion_tokens": 1735,
+          "reasoning_tokens": 1560,
+          "notes": []
+        }
+      ]
+    }
+  ]
+}

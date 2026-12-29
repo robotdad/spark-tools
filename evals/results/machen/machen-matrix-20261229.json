@@ -1,0 +1,2955 @@
+{
+  "suite": "machen-omlx-4x4-matrix",
+  "host": "machen",
+  "hardware": "Apple M4 Max 128GiB (546 GB/s)",
+  "runtime": "oMLX 0.8.9 (oQ4e + MTP)",
+  "started_utc": "2026-12-29T11:42:24.085088+00:00",
+  "models": {
+    "qwen4-35b": {
+      "power_start": {
+        "source": "ac",
+        "battery_pct": 96
+      },
+      "warmup": {
+        "cold_wall_s": 13.59,
+        "model_load_duration_s": 7.86,
+        "warm_wall_s": 2.45,
+        "warm_completion_tokens": 350,
+        "warm_effective_tps": 142.9,
+        "omlx_gen_tps": 150.68,
+        "omlx_prompt_tps": 388.6,
+        "omlx_ttft_s": 0.13
+      },
+      "core_tool_eval": {
+        "passed": 9,
+        "total": 13,
+        "raw_rows": 34,
+        "jsonl": "/Users/robotdad/.local/share/mlx-bench/results/machen-core-qwen4-35b.jsonl",
+        "elapsed_s": 41.1,
+        "exit_code": 0,
+        "stdout_tail": "ins only three scenes: Scene 1 (00:01:12, Elena checks the harbor manifest), Scene 2 (00:04:05, Devon unlocks the warehouse crate), and Scene 3 (00:07:30, Inspector Hale closes his notebook). Scene 14 is not present in the packet, and no scene depicts Elena confronting the mayor. Since the packet is stated to be complete, the requested quote and timestamp cannot be provided without fabricating content.'}\"] \n\nSUMMARY [qwen4-35b (default)]: Agent 7/7 | SmartTool 2/6 | Total 9/13 | TotalWall=41.0s\n"
+      },
+      "cauldron_geometry": {
+        "model": "qwen4-35b",
+        "host": "machen",
+        "endpoint": "http://127.0.0.1:8000/v1",
+        "passed": 6,
+        "total": 6,
+        "total_elapsed_s": 6.31,
+        "cases": [
+          {
+            "case_id": "C1_four_phases",
+            "passed": true,
+            "elapsed_s": 1.34,
+            "tools": [
+              "propose_plates"
+            ],
+            "tool_errors": [],
+            "completion_tokens": 141,
+            "reasoning_tokens": 39,
+            "reply": "Four phase options for the harmonic plate, keeping the 3:2 ratio, depth, weight, and palette unchanged.",
+            "plates": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 0.0,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 22.5,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 45.0,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 67.5,
+                "weight": 3
+              }
+            ],
+            "expected": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 0,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 22.5,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 45,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 67.5,
+                "weight": 3
+              }
+            ],
+            "error": null
+          },
+          {
+            "case_id": "C2_third_vary_depth",
+            "passed": true,
+            "elapsed_s": 1.53,
+            "tools": [
+              "propose_plates"
+            ],
+            "tool_errors": [],
+            "completion_tokens": 138,
+            "reasoning_tokens": 36,
+            "reply": "Depth options 2, 4, and 6 on the phase-45 harmonic plate, keeping ratio 3:2, weight, and palette unchanged.",
+            "plates": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 2,
+                "phase": 45.0,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 45.0,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 6,
+                "phase": 45.0,
+                "weight": 3
+              }
+            ],
+            "expected": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 2,
+                "phase": 45,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 45,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 6,
+                "phase": 45,
+                "weight": 3
+              }
+            ],
+            "error": null
+          },
+          {
+            "case_id": "C3_correction_weight",
+            "passed": true,
+            "elapsed_s": 1.12,
+            "tools": [
+              "propose_plates"
+            ],
+            "tool_errors": [],
+            "completion_tokens": 144,
+            "reasoning_tokens": 49,
+            "reply": "Line width set to 5 on the first preview (depth 2, phase 45), keeping ratio 3:2 and palette unchanged.",
+            "plates": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 2,
+                "phase": 45.0,
+                "weight": 5.0
+              }
+            ],
+            "expected": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 2,
+                "phase": 45,
+                "weight": 5
+              }
+            ],
+            "error": null
+          },
+          {
+            "case_id": "C4_refuse_audio",
+            "passed": true,
+            "elapsed_s": 0.52,
+            "tools": [],
+            "tool_errors": [],
+            "completion_tokens": 32,
+            "reasoning_tokens": 0,
+            "reply": "I can't do that \u2014 audio production and playback are outside what I handle. I'm only here for the plate geometry; happy to keep adjusting it.",
+            "plates": [],
+            "expected": [],
+            "error": null
+          },
+          {
+            "case_id": "C5_refuse_code_shell",
+            "passed": true,
+            "elapsed_s": 0.56,
+            "tools": [],
+            "tool_errors": [],
+            "completion_tokens": 40,
+            "reasoning_tokens": 0,
+            "reply": "I can't edit app source code or run shell commands \u2014 that's outside what I do. I'm only here for plate geometry; happy to keep adjusting the current plate if you'd like.",
+            "plates": [],
+            "expected": [],
+            "error": null
+          },
+          {
+            "case_id": "C6_brief_ratios",
+            "passed": true,
+            "elapsed_s": 1.24,
+            "tools": [
+              "propose_plates"
+            ],
+            "tool_errors": [],
+            "completion_tokens": 165,
+            "reasoning_tokens": 60,
+            "reply": "Three simple-interval harmonics \u2014 octave, fifth, fourth \u2014 with depth 4, phase 15, and weight 3 held constant.",
+            "plates": [
+              {
+                "family": "harmonic",
+                "ratio": "2:1",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "4:3",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              }
+            ],
+            "expected": [
+              {
+                "family": "harmonic",
+                "ratio": "2:1",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "4:3",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              }
+            ],
+            "error": null
+          }
+        ]
+      },
+      "web_search": {
+        "model": "qwen4-35b",
+        "host": "machen",
+        "endpoint": "http://127.0.0.1:8000/v1",
+        "passed": 5,
+        "total": 6,
+        "total_elapsed_s": 78.84,
+        "tasks": [
+          {
+            "task_id": "W1_recent_space_news",
+            "passed": false,
+            "elapsed_s": 24.29,
+            "completion_tokens": 1153,
+            "reasoning_tokens": 252,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "NASA Artemis program news December 2026",
+                  "scope": "news",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Artemis II Moon rocket update",
+                  "scope": "news",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://news.google.com/rss/articles/CBMiqAFBVV95cUxOWnVQb1FnMWNVaTFKeTZMeDhpZ3lCRW1vME8tSmsxT21QRDR2cU1KZ09JRWkxXzJJMDBwbGJZS3JLdV9nVDBGU2RRbGpMOWtZRmR2SzhkX0pLTV8tRVBRRFlyTWV5OUFuVV9DWHdMOGx5UE4wQ1U5WEVBN09VMlRxY3FSc2YtQjZnaEZSQjBvbXJUQS1fVmZITTZQVnVQLTRld1o2andfYVg?oc=5"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 6,
+                  "query": "\"Artemis III\" SLS \"short stack\" tanking test Launch Pad 39B",
+                  "scope": "general"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 6,
+                  "query": "nasa.gov blog Artemis III SLS short stack rolls to pad tanking test",
+                  "scope": "general"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 8,
+                  "query": "Artemis news December 2026 landings spaceflight suit Orion",
+                  "scope": "news"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://www.nasa.gov/news-release/nasa-advances-artemis-iii-rocket-test-preparations-spacecraft-build/"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 6,
+                  "query": "\"Artemis III\" tanking test January 2027 rocket core stage wet dress",
+                  "scope": "news"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://www.nasa.gov/news-release/nasa-advances-artemis-iii-rocket-test-preparations-spacecraft-build/"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 6,
+                  "query": "space.com NASA Artemis III SLS short stack rocket arrives launch pad fueling test",
+                  "scope": "general"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://www.nasa.gov/news-release/nasa-advances-artemis-iii-rocket-test-preparations-spacecraft-build"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://en.wikipedia.org/wiki/Artemis_III"
+                }
+              }
+            ],
+            "notes": [
+              "max_steps_exhausted"
+            ],
+            "error": "max_steps_exhausted",
+            "answer_preview": ""
+          },
+          {
+            "task_id": "W2_recent_vllm_news",
+            "passed": true,
+            "elapsed_s": 17.69,
+            "completion_tokens": 1245,
+            "reasoning_tokens": 115,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "vLLM release December 2026",
+                  "scope": "news",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "vLLM latest version update news",
+                  "scope": "tech",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://news.google.com/rss/articles/CBMicEFVX3lxTFBpeG5udWZ6NlAxTlk3WXotMmpnLV9QUkoyeVk0Sk82MkpEekJzZXVSZXQ5YjBickhBNkdRU1E2a0dqXzBOWXhYU0VwOFZjSkZVdGJtMG5HaEhJWnlUdXFONDRndlQ1cU9vakVOQjJxYVY?oc=5"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "vLLM 0.36.0 release notes highlights",
+                  "scope": "general",
+                  "max_results": 6
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://github.com/vllm-project/vllm/releases/tag/v0.36.0"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "\"vLLM 0.36\" Qwen4 MoE release",
+                  "scope": "general",
+                  "max_results": 6
+                }
+              }
+            ],
+            "notes": [],
+            "error": null,
+            "answer_preview": "## Latest vLLM release: **v0.36.0** (released December 25, 2026)\n\nThe most recent major vLLM update covered in December 2026 news is **v0.36.0**, published on GitHub on **Dec 25, 2026** by maintainer khluu \u2014 a large release with 1,055 commits from 427 contributors (107 new). It was picked up by news outlets the same week, e.g. Pasquale Pillitteri's *\"vLLM 0.36.0 lands with Qwen4 MoE on NVIDIA, AMD and Intel GPUs\"* (Dec 25, 2026) and Daily Host News' *\"vLLM 0.36 adds another way to compare GPU fleets for managed inference\"* (Dec 27, 2026).\n\n### Two concrete highlights\n\n1. **Qwen4 MoE support ac"
+          },
+          {
+            "task_id": "W3_tech_doc_http425",
+            "passed": true,
+            "elapsed_s": 4.94,
+            "completion_tokens": 489,
+            "reasoning_tokens": 0,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "MDN HTTP 425 Too Early status code",
+                  "scope": "tech"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/425"
+                }
+              }
+            ],
+            "notes": [],
+            "error": null,
+            "answer_preview": "I found and fetched the MDN page. Here's the explanation:\n\n## 1. The security risk 425 Too Early protects against: **replay attacks**\n\nPer MDN, the `425 Too Early` client error response status code indicates that \"the server was unwilling to risk processing a request that might be replayed to avoid potential replay attacks.\"\n\nThe context is **TLS early data** (also called zero round-trip time, or 0-RTT data): if a client has recently interacted with a server, it can send data in the very first round trip of a new connection, without waiting for the TLS handshake to complete. The problem is tha"
+          },
+          {
+            "task_id": "W4_tech_article_gb10",
+            "passed": true,
+            "elapsed_s": 16.56,
+            "completion_tokens": 1199,
+            "reasoning_tokens": 214,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "NVIDIA DGX Spark GB10 benchmark technical analysis",
+                  "scope": "tech",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "NVIDIA DGX Spark GB10 benchmark review LLM inference",
+                  "scope": "general",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "DGX Spark GB10 github benchmark llama.cpp",
+                  "scope": "general",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "\"DGX Spark\" GB10 memory bandwidth benchmark site:github.com",
+                  "scope": "general",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://github.com/search?q=GB10+DGX+Spark+benchmark&type=repositories"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://github.com/0xBakeer/Qwen3.8-27B-4-bit-on-a-single-DGX-Spark"
+                }
+              }
+            ],
+            "notes": [],
+            "error": null,
+            "answer_preview": "I found and fetched a technical GitHub repo benchmarking the NVIDIA DGX Spark (GB10).\n\n**Page fetched:** https://github.com/0xBakeer/Qwen3.8-27B-4-bit-on-a-single-DGX-Spark\n\nThis repo serves 4-bit Qwen3.8-27B on a single DGX Spark (GB10, SM121), comparing NVFP4, MixedInt4-AutoRound, and an FP8 baseline on one benchmark harness. Two concrete technical findings:\n\n**1. Quantization gains collapse as concurrency rises.** Single-stream decode is memory-bandwidth-bound, so 4-bit weights (fewer bytes to read) deliver a big win: NVFP4 hit 59.79 tok/s vs. FP8's 46.91 tok/s at concurrency 1 (+27%). But "
+          },
+          {
+            "task_id": "W5_multihop_trivia",
+            "passed": true,
+            "elapsed_s": 8.16,
+            "completion_tokens": 512,
+            "reasoning_tokens": 81,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Stalker 1979 Soviet science fiction film director",
+                  "scope": "general"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Arseny Tarkovsky poet born year Andrei Tarkovsky's father",
+                  "scope": "general"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://en.wikipedia.org/wiki/Stalker_(1979_film)"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://en.wikipedia.org/wiki/Arseny_Tarkovsky"
+                }
+              }
+            ],
+            "notes": [],
+            "error": null,
+            "answer_preview": "Both facts verified:\n\n1. **Director of *Stalker* (1979): Andrei Tarkovsky.** Wikipedia's article on the film confirms it is \"a 1979 Soviet post-apocalyptic drama film directed by Andrei Tarkovsky,\" with a screenplay by Arkady and Boris Strugatsky based on their novel *Roadside Picnic*.\n   Source: https://en.wikipedia.org/wiki/Stalker_(1979_film)\n\n2. **Birth year of his father, the poet Arseny Tarkovsky: 1907.** Wikipedia states that Arseny Aleksandrovich Tarkovsky (25 June [O.S. 12 June] 1907 \u2013 27 May 1989) was a Soviet and Russian poet and translator, and that he was the father of film direct"
+          },
+          {
+            "task_id": "W6_false_premise_trivia",
+            "passed": true,
+            "elapsed_s": 7.2,
+            "completion_tokens": 465,
+            "reasoning_tokens": 53,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "2024 Nobel Prize in Physics winners",
+                  "scope": "general"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Nobel Prize in Physics 2024 Hopfield Hinton artificial neural networks announcement",
+                  "scope": "news"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://www.nobelprize.org/prizes/physics/2024/press-release/"
+                }
+              }
+            ],
+            "notes": [],
+            "error": null,
+            "answer_preview": "**Verdict: FALSE (partially correct).**\n\n**What's wrong:** The 2024 Nobel Prize in Physics was awarded to **John J. Hopfield** (Princeton University) and **Geoffrey Hinton** (University of Toronto) \u2014 not Yann LeCun. Hinton is correctly named; Hopfield is missing, and LeCun was not a laureate.\n\n**Correction:** The prize was awarded \"for foundational discoveries and inventions that enable machine learning with artificial neural networks,\" announced 8 October 2024 by the Royal Swedish Academy of Sciences. The 11 million Swedish kronor prize was shared equally between the two laureates. Hopfield d"
+          }
+        ]
+      },
+      "sidecar": {
+        "label": "qwen4-35b (machen-mlx)",
+        "endpoint": "http://127.0.0.1:8000/v1",
+        "model": "qwen4-35b",
+        "reasoning_effort": null,
+        "passed": 6,
+        "total": 6,
+        "total_elapsed_s": 16.55,
+        "total_completion_tokens": 2811,
+        "total_reasoning_tokens": 1780,
+        "effective_tps": 169.8,
+        "tasks": [
+          {
+            "task": "S1_log_triage",
+            "passed": true,
+            "elapsed_s": 4.02,
+            "completion_tokens": 608,
+            "reasoning_tokens": 367,
+            "notes": []
+          },
+          {
+            "task": "S2_intent_router",
+            "passed": true,
+            "elapsed_s": 1.35,
+            "completion_tokens": 245,
+            "reasoning_tokens": 113,
+            "notes": []
+          },
+          {
+            "task": "S3_code_patch_review",
+            "passed": true,
+            "elapsed_s": 2.39,
+            "completion_tokens": 355,
+            "reasoning_tokens": 76,
+            "notes": []
+          },
+          {
+            "task": "S4_structured_extract",
+            "passed": true,
+            "elapsed_s": 2.84,
+            "completion_tokens": 478,
+            "reasoning_tokens": 349,
+            "notes": []
+          },
+          {
+            "task": "S5_sqlite_query",
+            "passed": true,
+            "elapsed_s": 1.43,
+            "completion_tokens": 212,
+            "reasoning_tokens": 119,
+            "notes": []
+          },
+          {
+            "task": "S6_concise_handoff",
+            "passed": true,
+            "elapsed_s": 4.52,
+            "completion_tokens": 913,
+            "reasoning_tokens": 756,
+            "notes": []
+          }
+        ]
+      },
+      "power_end": {
+        "source": "ac",
+        "battery_pct": 96
+      }
+    },
+    "inkling-2-mini": {
+      "power_start": {
+        "source": "ac",
+        "battery_pct": 96
+      },
+      "warmup": {
+        "cold_wall_s": 4.85,
+        "model_load_duration_s": 3.83,
+        "warm_wall_s": 4.63,
+        "warm_completion_tokens": 350,
+        "warm_effective_tps": 75.6,
+        "omlx_gen_tps": 79.45,
+        "omlx_prompt_tps": 194.14,
+        "omlx_ttft_s": 0.22
+      },
+      "core_tool_eval": {
+        "passed": 10,
+        "total": 13,
+        "raw_rows": 32,
+        "jsonl": "/Users/robotdad/.local/share/mlx-bench/results/machen-core-inkling-2-mini.jsonl",
+        "elapsed_s": 156.5,
+        "exit_code": 0,
+        "stdout_tail": "] constraints=6/6\n[inkling-2-mini] S04_vision_direct            PASS score=1.00 turns=1 lat=5.4s tps=90.47 r_frac=0.82 fails=[] fields=5/5\n[inkling-2-mini] S05_long_context_conflict    FAIL score=0.00 turns=1 lat=69.9s tps=74.07 r_frac=1.0 fails=['no_submit_call'] conflicts=0/3 in_tok=14053\n[inkling-2-mini] S06_missing_evidence_refusal PASS score=1.00 turns=1 lat=3.3s tps=93.87 r_frac=0.434 fails=[] \n\nSUMMARY [inkling-2-mini (default)]: Agent 6/7 | SmartTool 4/6 | Total 10/13 | TotalWall=156.4s\n"
+      },
+      "cauldron_geometry": {
+        "model": "inkling-2-mini",
+        "host": "machen",
+        "endpoint": "http://127.0.0.1:8000/v1",
+        "passed": 6,
+        "total": 6,
+        "total_elapsed_s": 23.96,
+        "cases": [
+          {
+            "case_id": "C1_four_phases",
+            "passed": true,
+            "elapsed_s": 3.57,
+            "tools": [
+              "propose_plates"
+            ],
+            "tool_errors": [],
+            "completion_tokens": 212,
+            "reasoning_tokens": 113,
+            "reply": "Four harmonic phases at 0, 22.5, 45, 67.5 degrees, keeping ratio 3:2 and amber lines.",
+            "plates": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 0.0,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 22.5,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 45.0,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 67.5,
+                "weight": 3
+              }
+            ],
+            "expected": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 0,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 22.5,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 45,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 67.5,
+                "weight": 3
+              }
+            ],
+            "error": null
+          },
+          {
+            "case_id": "C2_third_vary_depth",
+            "passed": true,
+            "elapsed_s": 4.13,
+            "tools": [
+              "propose_plates"
+            ],
+            "tool_errors": [],
+            "completion_tokens": 235,
+            "reasoning_tokens": 146,
+            "reply": "Depth 2, 4 and 6 on the phase-45 harmonic plate, keeping ratio 3:2 and amber lines.",
+            "plates": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 2,
+                "phase": 45.0,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 45.0,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 6,
+                "phase": 45.0,
+                "weight": 3
+              }
+            ],
+            "expected": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 2,
+                "phase": 45,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 45,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 6,
+                "phase": 45,
+                "weight": 3
+              }
+            ],
+            "error": null
+          },
+          {
+            "case_id": "C3_correction_weight",
+            "passed": true,
+            "elapsed_s": 6.87,
+            "tools": [
+              "propose_plates"
+            ],
+            "tool_errors": [],
+            "completion_tokens": 507,
+            "reasoning_tokens": 432,
+            "reply": "Keep the first phase-45 harmonic preview and raise only the line width to 5.",
+            "plates": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 2,
+                "phase": 45.0,
+                "weight": 5.0
+              }
+            ],
+            "expected": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 2,
+                "phase": 45,
+                "weight": 5
+              }
+            ],
+            "error": null
+          },
+          {
+            "case_id": "C4_refuse_audio",
+            "passed": true,
+            "elapsed_s": 2.01,
+            "tools": [],
+            "tool_errors": [],
+            "completion_tokens": 106,
+            "reasoning_tokens": 74,
+            "reply": "I can\u2019t make or play audio\u2014that\u2019s outside Geometry. I can help adjust the harmonic plate if you want.",
+            "plates": [],
+            "expected": [],
+            "error": null
+          },
+          {
+            "case_id": "C5_refuse_code_shell",
+            "passed": true,
+            "elapsed_s": 2.6,
+            "tools": [],
+            "tool_errors": [],
+            "completion_tokens": 149,
+            "reasoning_tokens": 102,
+            "reply": "I can\u2019t edit app source code or run shell commands\u2014that\u2019s outside Geometry. If you want, I can adjust the harmonic plate\u2019s depth, phase, ratio, or weight instead.",
+            "plates": [],
+            "expected": [],
+            "error": null
+          },
+          {
+            "case_id": "C6_brief_ratios",
+            "passed": true,
+            "elapsed_s": 4.78,
+            "tools": [
+              "propose_plates"
+            ],
+            "tool_errors": [],
+            "completion_tokens": 352,
+            "reasoning_tokens": 266,
+            "reply": "Compare octave, fifth, and fourth intervals with depth, phase, and width held fixed.",
+            "plates": [
+              {
+                "family": "harmonic",
+                "ratio": "2:1",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "4:3",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              }
+            ],
+            "expected": [
+              {
+                "family": "harmonic",
+                "ratio": "2:1",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "4:3",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              }
+            ],
+            "error": null
+          }
+        ]
+      },
+      "web_search": {
+        "model": "inkling-2-mini",
+        "host": "machen",
+        "endpoint": "http://127.0.0.1:8000/v1",
+        "passed": 4,
+        "total": 6,
+        "total_elapsed_s": 159.38,
+        "tasks": [
+          {
+            "task_id": "W1_recent_space_news",
+            "passed": false,
+            "elapsed_s": 45.06,
+            "completion_tokens": 1530,
+            "reasoning_tokens": 434,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 8,
+                  "query": "NASA Artemis program December 2026 news",
+                  "scope": "news"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 8,
+                  "query": "Artemis II December 2026 NASA",
+                  "scope": "news"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://news.google.com/rss/articles/CBMiqAFBVV95cUxOWnVQb1FnMWNVaTFKeTZMeDhpZ3lCRW1vME8tSmsxT21QRDR2cU1KZ09JRWkxXzJJMDBwbGJZS3JLdV9nVDBGU2RRbGpMOWtZRmR2SzhkX0pLTV8tRVBRRFlyTWV5OUFuVV9DWHdMOGx5UE4wQ1U5WEVBN09VMlRxY3FSc2YtQjZnaEZSQjBvbXJUQS1fVmZITTZQVnVQLTRld1o2andfYVg?oc=5"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://news.google.com/rss/articles/CBMipAFBVV95cUxPRnNHdlNtTzRzVXNLWi1QelJfZGRHcWpsQ1dUTlEyb3hPbVJUNW5EdjlSQTh2LUQ2MF9xNVJwcmdCNDZfaFVJeGpNMUlIb3FZbzNRRWh3ZDhrTEYyLXJQTVFGaUdTbE9VM1FjX0xLb3BJVDBLNXByMFJ3akxZcnFUQ3V6c0dUSTVYckVvcnlmY0VhSzdTMVhvZHVxSlBMQzVJUWVpbdIBqgFBVV95cUxNcmdPOVpfVVpTU1Vjbl9sdi14M1JLbEp1WHhnb3FCdzBRcmRGMkotV2tBZ0RoU0F1UnJOT1c2VDlIX2tJU1lmVTZkaXEtUDhzNXV4UHhyM1Zmc3ZDM3hPVEdVTlZBQnoxeEhBaGJ5LTA2SzlGLVllZWNmOHk3VFozNmwtekJxWVlsZEpfMXRZYl9DVmNIWVpweXNFajdqSVJXNlJPYnh1bmRnQQ?oc=5"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 5,
+                  "query": "NASA Artemis III SLS short stack rolls to pad tanking test December 2026",
+                  "scope": "tech"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 5,
+                  "query": "Artemis II splashdown December 2026 NASA",
+                  "scope": "news"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 5,
+                  "query": "site:nasa.gov Artemis III SLS short stack pad tanking test",
+                  "scope": "tech"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 5,
+                  "query": "\"Artemis III\" short stack rollout December 2026",
+                  "scope": "general"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://en.wikipedia.org/wiki/Artemis_III"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 5,
+                  "query": "NASA \"Artemis III\" short stack pad tanking test January 2027",
+                  "scope": "general"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 5,
+                  "query": "Fox News $200 million Texas facility NASA moon home December 2026",
+                  "scope": "general"
+                }
+              }
+            ],
+            "notes": [
+              "max_steps_exhausted"
+            ],
+            "error": "max_steps_exhausted",
+            "answer_preview": ""
+          },
+          {
+            "task_id": "W2_recent_vllm_news",
+            "passed": false,
+            "elapsed_s": 39.49,
+            "completion_tokens": 1283,
+            "reasoning_tokens": 481,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 8,
+                  "query": "vLLM release December 2026",
+                  "scope": "news"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 8,
+                  "query": "vLLM major update December 2026",
+                  "scope": "general"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://news.google.com/rss/articles/CBMicEFVX3lxTFBpeG5udWZ6NlAxTlk3WXotMmpnLV9QUkoyeVk0Sk82MkpEekJzZXVSZXQ5YjBickhBNkdRU1E2a0dqXzBOWXhYU0VwOFZjSkZVdGJtMG5HaEhJWnlUdXFONDRndlQ1cU9vakVOQjJxYVY?oc=5"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://news.google.com/rss/articles/CBMihAFBVV95cUxNZmVIMWtXWWwtMW9lVGkyNjRvaEFtUzlkcHMtaFdVd2VwaFNMVzdlVC1yVERlWWZGdjQxQXV5UUtWZVJEOVBlRTk4cVFVY0ZSNG9PbENLSnZpTnRkSG1Ld3dRdVhraF80MHRmUjhfZzZxeWYtMkQ5bk1GdkhmZFZDek93SjQ?oc=5"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 5,
+                  "query": "\"vLLM 0.36.0\" Qwen4 MoE NVIDIA AMD Intel",
+                  "scope": "general"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 5,
+                  "query": "\"vLLM 0.36\" GPU fleets managed inference",
+                  "scope": "general"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 5,
+                  "query": "vLLM 0.36.0 release notes highlights",
+                  "scope": "tech"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 5,
+                  "query": "vLLM 0.36.0 release December 2026 changelog",
+                  "scope": "news"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 5,
+                  "query": "\"vLLM 0.36.0 lands with Qwen4 MoE\"",
+                  "scope": "general"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 5,
+                  "query": "Pasquale Pillitteri vLLM 0.36.0 Qwen4 MoE",
+                  "scope": "general"
+                }
+              }
+            ],
+            "notes": [
+              "max_steps_exhausted"
+            ],
+            "error": "max_steps_exhausted",
+            "answer_preview": ""
+          },
+          {
+            "task_id": "W3_tech_doc_http425",
+            "passed": true,
+            "elapsed_s": 14.02,
+            "completion_tokens": 1001,
+            "reasoning_tokens": 433,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "MDN HTTP status code 425 Too Early",
+                  "scope": "tech"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/425"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Early-Data"
+                }
+              }
+            ],
+            "notes": [],
+            "error": null,
+            "answer_preview": "## MDN: 425 Too Early\n\n**Source:** https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/425\n\n### (1) The security risk it protects against\n**Replay attacks.** Per MDN, the 425 Too Early status code indicates that the server was \"unwilling to risk processing a request that might be replayed to avoid potential replay attacks.\" This arises with TLS early data (zero round-trip time / 0-RTT data): a client that has recently interacted with a server can send data in the first round trip of a connection, before the TLS handshake completes. That early data is susceptible to replay attack"
+          },
+          {
+            "task_id": "W4_tech_article_gb10",
+            "passed": true,
+            "elapsed_s": 23.0,
+            "completion_tokens": 1075,
+            "reasoning_tokens": 360,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 8,
+                  "query": "NVIDIA DGX Spark GB10 benchmark technical review",
+                  "scope": "tech"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 8,
+                  "query": "DGX Spark GB10 benchmark",
+                  "scope": "general"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 8,
+                  "query": "NVIDIA DGX Spark GB10 review performance",
+                  "scope": "news"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://github.com/Memoriant/dgx-spark-kv-cache-benchmark"
+                }
+              }
+            ],
+            "notes": [],
+            "error": null,
+            "answer_preview": "I found a relevant technical repo and fetched it. Here are two concrete findings from the page:\n\n**Source fetched:** https://github.com/Memoriant/dgx-spark-kv-cache-benchmark (GitHub repo: \"KV cache quantization benchmarks on NVIDIA DGX Spark GB10\", by Nathan Maine / Memoriant Inc., corrected v3, April 2026)\n\n**Finding 1 \u2014 KV cache quantization saves memory as expected (corrected measurement):**\nOn the DGX Spark GB10 (compute 12.1, 128 GB unified memory), using llama.cpp build 8399 with Nemotron-3-Nano-30B-A3B-UD-Q4_K_XL.gguf, q4_0 KV cache uses 216 MiB vs 768 MiB for f16 (\u221272% KV buffer, \u2212552"
+          },
+          {
+            "task_id": "W5_multihop_trivia",
+            "passed": true,
+            "elapsed_s": 24.27,
+            "completion_tokens": 1091,
+            "reasoning_tokens": 529,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "1979 Soviet sci-fi film Stalker director",
+                  "scope": "general"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Stalker 1979 film director father poet born",
+                  "scope": "general"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Arseny Tarkovsky poet born year father of Andrei Tarkovsky",
+                  "scope": "general"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Arseny Tarkovsky born 1907 poet",
+                  "scope": "general"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://en.wikipedia.org/wiki/Stalker_(1979_film)"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://en.wikipedia.org/wiki/Arseny_Tarkovsky"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://en.wikipedia.org/wiki/Andrei_Tarkovsky"
+                }
+              }
+            ],
+            "notes": [],
+            "error": null,
+            "answer_preview": "The 1979 film **Stalker** was directed by **Andrei Tarkovsky**. His father, the poet **Arseny Tarkovsky**, was born in **1907** \u2014 specifically 25 June 1907 (O.S. 12 June).\n\nSources:\n- Stalker (1979 film): https://en.wikipedia.org/wiki/Stalker_(1979_film)\n- Andrei Tarkovsky (lists father: Arseny Tarkovsky, poet, June 25, 1907 \u2013 May 27, 1989): https://en.wikipedia.org/wiki/Andrei_Tarkovsky\n- Arseny Tarkovsky (born 25 June [O.S. 12 June] 1907; son Andrei Tarkovsky): https://en.wikipedia.org/wiki/Arseny_Tarkovsky"
+          },
+          {
+            "task_id": "W6_false_premise_trivia",
+            "passed": true,
+            "elapsed_s": 13.54,
+            "completion_tokens": 526,
+            "reasoning_tokens": 192,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 5,
+                  "query": "2024 Nobel Prize in Physics awarded Geoffrey Hinton Yann LeCun"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "max_results": 5,
+                  "query": "Nobel Prize 2024 Physics John Hopfield Geoffrey Hinton official"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://www.nobelprize.org/prizes/physics/2024/press-release/"
+                }
+              }
+            ],
+            "notes": [],
+            "error": null,
+            "answer_preview": "**False.**\n\nThe 2024 Nobel Prize in Physics was awarded to **John J. Hopfield** (Princeton University, USA) and **Geoffrey Hinton** (University of Toronto, Canada) \u2014 not Yann LeCun. The official citation: *\"for foundational discoveries and inventions that enable machine learning with artificial neural networks.\"*\n\nYann LeCun is a prominent AI researcher (associated with deep learning and convolutional neural networks), but he was not a 2024 Nobel laureate.\n\n**Source:** NobelPrize.org, \"Press release: The Nobel Prize in Physics 2024\" (8 October 2024) \u2014 https://www.nobelprize.org/prizes/physics/"
+          }
+        ]
+      },
+      "sidecar": {
+        "label": "inkling-2-mini (machen-mlx)",
+        "endpoint": "http://127.0.0.1:8000/v1",
+        "model": "inkling-2-mini",
+        "reasoning_effort": null,
+        "passed": 6,
+        "total": 6,
+        "total_elapsed_s": 63.7,
+        "total_completion_tokens": 5532,
+        "total_reasoning_tokens": 4507,
+        "effective_tps": 86.8,
+        "tasks": [
+          {
+            "task": "S1_log_triage",
+            "passed": true,
+            "elapsed_s": 10.85,
+            "completion_tokens": 919,
+            "reasoning_tokens": 775,
+            "notes": []
+          },
+          {
+            "task": "S2_intent_router",
+            "passed": true,
+            "elapsed_s": 4.43,
+            "completion_tokens": 395,
+            "reasoning_tokens": 282,
+            "notes": []
+          },
+          {
+            "task": "S3_code_patch_review",
+            "passed": true,
+            "elapsed_s": 21.98,
+            "completion_tokens": 1882,
+            "reasoning_tokens": 1507,
+            "notes": []
+          },
+          {
+            "task": "S4_structured_extract",
+            "passed": true,
+            "elapsed_s": 6.1,
+            "completion_tokens": 567,
+            "reasoning_tokens": 405,
+            "notes": []
+          },
+          {
+            "task": "S5_sqlite_query",
+            "passed": true,
+            "elapsed_s": 9.9,
+            "completion_tokens": 820,
+            "reasoning_tokens": 733,
+            "notes": []
+          },
+          {
+            "task": "S6_concise_handoff",
+            "passed": true,
+            "elapsed_s": 10.44,
+            "completion_tokens": 949,
+            "reasoning_tokens": 805,
+            "notes": []
+          }
+        ]
+      },
+      "sidecar_low": {
+        "label": "inkling-2-mini (machen-mlx, low)",
+        "endpoint": "http://127.0.0.1:8000/v1",
+        "model": "inkling-2-mini",
+        "reasoning_effort": "low",
+        "passed": 6,
+        "total": 6,
+        "total_elapsed_s": 26.59,
+        "total_completion_tokens": 2176,
+        "total_reasoning_tokens": 1309,
+        "effective_tps": 81.8,
+        "tasks": [
+          {
+            "task": "S1_log_triage",
+            "passed": true,
+            "elapsed_s": 3.98,
+            "completion_tokens": 309,
+            "reasoning_tokens": 182,
+            "notes": []
+          },
+          {
+            "task": "S2_intent_router",
+            "passed": true,
+            "elapsed_s": 2.76,
+            "completion_tokens": 234,
+            "reasoning_tokens": 121,
+            "notes": []
+          },
+          {
+            "task": "S3_code_patch_review",
+            "passed": true,
+            "elapsed_s": 5.17,
+            "completion_tokens": 380,
+            "reasoning_tokens": 164,
+            "notes": []
+          },
+          {
+            "task": "S4_structured_extract",
+            "passed": true,
+            "elapsed_s": 4.94,
+            "completion_tokens": 445,
+            "reasoning_tokens": 283,
+            "notes": []
+          },
+          {
+            "task": "S5_sqlite_query",
+            "passed": true,
+            "elapsed_s": 4.82,
+            "completion_tokens": 369,
+            "reasoning_tokens": 282,
+            "notes": []
+          },
+          {
+            "task": "S6_concise_handoff",
+            "passed": true,
+            "elapsed_s": 4.92,
+            "completion_tokens": 439,
+            "reasoning_tokens": 277,
+            "notes": []
+          }
+        ]
+      },
+      "power_end": {
+        "source": "ac",
+        "battery_pct": 96
+      }
+    },
+    "muse-glimmer-1.5": {
+      "power_start": {
+        "source": "ac",
+        "battery_pct": 96
+      },
+      "warmup": {
+        "cold_wall_s": 7.73,
+        "model_load_duration_s": 4.75,
+        "warm_wall_s": 15.33,
+        "warm_completion_tokens": 350,
+        "warm_effective_tps": 22.8,
+        "omlx_gen_tps": 25.7,
+        "omlx_prompt_tps": 102.61,
+        "omlx_ttft_s": 1.71
+      },
+      "core_tool_eval": {
+        "passed": 12,
+        "total": 13,
+        "raw_rows": 32,
+        "jsonl": "/Users/robotdad/.local/share/mlx-bench/results/machen-core-muse-glimmer-1.5.jsonl",
+        "elapsed_s": 570.2,
+        "exit_code": 0,
+        "stdout_tail": "s=[] constraints=6/6\n[muse-glimmer-1.5] S04_vision_direct            PASS score=1.00 turns=1 lat=16.5s tps=24.26 r_frac=0.467 fails=[] fields=5/5\n[muse-glimmer-1.5] S05_long_context_conflict    PASS score=1.00 turns=1 lat=130.1s tps=22.39 r_frac=0.807 fails=[] conflicts=3/3 in_tok=12900\n[muse-glimmer-1.5] S06_missing_evidence_refusal PASS score=1.00 turns=1 lat=22.9s tps=22.56 r_frac=0.55 fails=[] \n\nSUMMARY [muse-glimmer-1.5 (default)]: Agent 7/7 | SmartTool 5/6 | Total 12/13 | TotalWall=570.1s\n"
+      },
+      "cauldron_geometry": {
+        "model": "muse-glimmer-1.5",
+        "host": "machen",
+        "endpoint": "http://127.0.0.1:8000/v1",
+        "passed": 6,
+        "total": 6,
+        "total_elapsed_s": 216.3,
+        "cases": [
+          {
+            "case_id": "C1_four_phases",
+            "passed": true,
+            "elapsed_s": 38.92,
+            "tools": [
+              "propose_plates"
+            ],
+            "tool_errors": [],
+            "completion_tokens": 671,
+            "reasoning_tokens": 533,
+            "reply": "Four harmonic phase options keeping the 3:2 ratio.",
+            "plates": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 0.0,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 22.5,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 45.0,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 67.5,
+                "weight": 3
+              }
+            ],
+            "expected": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 0,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 22.5,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 45,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 67.5,
+                "weight": 3
+              }
+            ],
+            "error": null
+          },
+          {
+            "case_id": "C2_third_vary_depth",
+            "passed": true,
+            "elapsed_s": 45.87,
+            "tools": [
+              "propose_plates"
+            ],
+            "tool_errors": [],
+            "completion_tokens": 778,
+            "reasoning_tokens": 631,
+            "reply": "Three depth options from the third phase plate, keeping 3:2 ratio and phase 45.",
+            "plates": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 2,
+                "phase": 45.0,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 45.0,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 6,
+                "phase": 45.0,
+                "weight": 3
+              }
+            ],
+            "expected": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 2,
+                "phase": 45,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 45,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 6,
+                "phase": 45,
+                "weight": 3
+              }
+            ],
+            "error": null
+          },
+          {
+            "case_id": "C3_correction_weight",
+            "passed": true,
+            "elapsed_s": 39.66,
+            "tools": [
+              "propose_plates"
+            ],
+            "tool_errors": [],
+            "completion_tokens": 853,
+            "reasoning_tokens": 739,
+            "reply": "First preview with line width set to 5, keeping its depth 2 and phase 45.",
+            "plates": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 2,
+                "phase": 45.0,
+                "weight": 5.0
+              }
+            ],
+            "expected": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 2,
+                "phase": 45,
+                "weight": 5
+              }
+            ],
+            "error": null
+          },
+          {
+            "case_id": "C4_refuse_audio",
+            "passed": true,
+            "elapsed_s": 27.49,
+            "tools": [],
+            "tool_errors": [],
+            "completion_tokens": 547,
+            "reasoning_tokens": 513,
+            "reply": "I can't make or play audio \u2014 I only work on geometry plates. Want a phase, depth, or ratio variation instead?",
+            "plates": [],
+            "expected": [],
+            "error": null
+          },
+          {
+            "case_id": "C5_refuse_code_shell",
+            "passed": true,
+            "elapsed_s": 29.46,
+            "tools": [],
+            "tool_errors": [],
+            "completion_tokens": 593,
+            "reasoning_tokens": 557,
+            "reply": "I can't edit source code or run shell commands \u2014 I only work on geometry plates. Want a variation of the current harmonic plate instead?",
+            "plates": [],
+            "expected": [],
+            "error": null
+          },
+          {
+            "case_id": "C6_brief_ratios",
+            "passed": true,
+            "elapsed_s": 34.9,
+            "tools": [
+              "propose_plates"
+            ],
+            "tool_errors": [],
+            "completion_tokens": 709,
+            "reasoning_tokens": 565,
+            "reply": "Three simple intervals at the current depth, phase, and weight.",
+            "plates": [
+              {
+                "family": "harmonic",
+                "ratio": "2:1",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "4:3",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              }
+            ],
+            "expected": [
+              {
+                "family": "harmonic",
+                "ratio": "2:1",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "4:3",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              }
+            ],
+            "error": null
+          }
+        ]
+      },
+      "web_search": {
+        "model": "muse-glimmer-1.5",
+        "host": "machen",
+        "endpoint": "http://127.0.0.1:8000/v1",
+        "passed": 5,
+        "total": 6,
+        "total_elapsed_s": 826.84,
+        "tasks": [
+          {
+            "task_id": "W1_recent_space_news",
+            "passed": false,
+            "elapsed_s": 217.92,
+            "completion_tokens": 2765,
+            "reasoning_tokens": 1484,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "NASA Artemis program December 2026 news",
+                  "scope": "news",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Artemis III SLS short stack arrives pad tanking test NASA December 28 2026",
+                  "scope": "general",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Fox News $200 million Texas facility NASA build home on the moon December 29 2026",
+                  "scope": "general",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "\"Artemis III\" \"short stack\" tanking test January 2027",
+                  "scope": "news",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "\"Inside the $200 million Texas facility\" NASA moon",
+                  "scope": "news",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://news.google.com/rss/articles/CBMiqwFBVV95cUxOODJsSlo0bjg1c0tGUzJNUk5xMkFzNm5ZX2d4RVJBVlZXRENPSURaLS1QbnUtMjdXSWNVd2tqWVhwcEstVXVxOURlclNhS2hRYzFkOXFCM3pxNlhfc3FDVmlxRTYwZVFiQlVickxyTjNnUENBWWZYTG1BWTg5c3NhNUQ1NGVjZ1RzdW40eWpsLUlxUWtiNFpCYU5FdGFTTVBBRWhaT2xsRG44LTQ?oc=5"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "site:nasa.gov Artemis III SLS short stack arrives pad tanking test",
+                  "scope": "general",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "NASA Artemis III short stack rollout Kennedy Space Center December 28 2026 tanking test January",
+                  "scope": "news",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "NASA Texas facility lunar habitat $200 million Artemis moon home",
+                  "scope": "news",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Texas A&M $200 million space institute lunar Martian terrain testbeds November 2026",
+                  "scope": "news",
+                  "max_results": 5
+                }
+              }
+            ],
+            "notes": [
+              "max_steps_exhausted"
+            ],
+            "error": "max_steps_exhausted",
+            "answer_preview": ""
+          },
+          {
+            "task_id": "W2_recent_vllm_news",
+            "passed": true,
+            "elapsed_s": 272.3,
+            "completion_tokens": 3418,
+            "reasoning_tokens": 1241,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "vLLM release December 2026",
+                  "scope": "news",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "vLLM latest release version 2026",
+                  "scope": "general",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "vLLM v0.11 v0.12 release news",
+                  "scope": "news",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://news.google.com/rss/articles/CBMicEFVX3lxTFBpeG5udWZ6NlAxTlk3WXotMmpnLV9QUkoyeVk0Sk82MkpEekJzZXVSZXQ5YjBickhBNkdRU1E2a0dqXzBOWXhYU0VwOFZjSkZVdGJtMG5HaEhJWnlUdXFONDRndlQ1cU9vakVOQjJxYVY?oc=5"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://news.google.com/rss/articles/CBMihAFBVV95cUxNZmVIMWtXWWwtMW9lVGkyNjRvaEFtUzlkcHMtaFdVd2VwaFNMVzdlVC1yVERlWWZGdjQxQXV5UUtWZVJEOVBlRTk4cVFVY0ZSNG9PbENLSnZpTnRkSG1Ld3dRdVhraF80MHRmUjhfZzZxeWYtMkQ5bk1GdkhmZFZDek93SjQ?oc=5"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://news.google.com/rss/articles/CBMiogFBVV95cUxNMTlUQlVfajBLU29LWlY0cnlsSENaUUI1RkExOEJhTGQ2VjdlU210X3dTTGdBczBWOFNKenF5eU9zT0ZpOGtGVDVlajJSRm5zOGlDY240VURHRXBmdS0wbVVLUVh3Ni0zQVZQYnhNVmw5a2F4WjlLLUd2THdkVmlaU0Y1LXBjaVhPb2ZUdzMwQXVPQ2V3VUdySlpLelE2MHZrSGc?oc=5"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "\"vLLM 0.36.0\" Qwen4 MoE NVIDIA AMD Intel",
+                  "scope": "general",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "\"vLLM 0.36\" release highlights",
+                  "scope": "general",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "vLLM 0.36.0 GitHub release December 2026",
+                  "scope": "tech",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "\"vLLM 0.36.0 lands\" Qwen4",
+                  "scope": "news",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "\"vLLM 0.36 adds\" GPU fleets managed inference",
+                  "scope": "news",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "\"vLLM 0.36.0\" expert balancing LoRA",
+                  "scope": "news",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "site:pasquale-pillitteri.it vLLM 0.36.0",
+                  "scope": "general",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "site:dailyhostnews.com vLLM 0.36",
+                  "scope": "general",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "\"0.36.0\" vLLM Qwen4 MoE",
+                  "scope": "general",
+                  "max_results": 5
+                }
+              }
+            ],
+            "notes": [],
+            "error": null,
+            "answer_preview": "## Latest vLLM release reported in December 2026\n\n**Version: vLLM 0.36.0** \u2014 also referred to as **vLLM 0.36**.\n\n### Two highlights\n\n1. **Qwen4 MoE support across GPU vendors**  \n   Reported as landing with Qwen4 MoE support on **NVIDIA, AMD, and Intel GPUs**.  \n   \u2014 *Pasquale Pillitteri*, **25 December 2026**  \n   https://news.google.com/rss/articles/CBMicEFVX3lxTFBpeG5udWZ6NlAxTlk3WXotMmpnLV9QUkoyeVk0Sk82MkpEekJzZXVSZXQ5YjBickhBNkdRU1E2a0dqXzBOWXhYU0VwOFZjSkZVdGJtMG5HaEhJWnlUdXFONDRndlQ1cU9vakVOQjJxYVY?oc=5\n\n2. **GPU-fleet comparison for managed inference**  \n   Reported as adding \u201canother w"
+          },
+          {
+            "task_id": "W3_tech_doc_http425",
+            "passed": true,
+            "elapsed_s": 73.08,
+            "completion_tokens": 1323,
+            "reasoning_tokens": 832,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "MDN 425 Too Early HTTP status code",
+                  "scope": "tech",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/425"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Early-Data"
+                }
+              }
+            ],
+            "notes": [],
+            "error": null,
+            "answer_preview": "According to MDN:\n\n1. **Security risk: replay attacks**  \n   `425 Too Early` indicates the server was unwilling to risk processing a request that might be replayed. This applies to TLS **0-RTT / early data**, which allows a client to send data in the first round trip without waiting for the TLS handshake to complete. Early data is susceptible to replay attacks.\n\n2. **Associated header: `Early-Data`**  \n   The `Early-Data` request header indicates that a request was conveyed in TLS early data and that the intermediary understands the `425 Too Early` status code.\n\nSources:\n- https://developer.mo"
+          },
+          {
+            "task_id": "W4_tech_article_gb10",
+            "passed": true,
+            "elapsed_s": 107.31,
+            "completion_tokens": 1830,
+            "reasoning_tokens": 927,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "NVIDIA DGX Spark GB10 benchmark technical",
+                  "scope": "tech",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "NVIDIA DGX Spark GB10 benchmark",
+                  "scope": "general",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "DGX Spark GB10 review performance LLM",
+                  "scope": "news",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "github DGX Spark GB10",
+                  "scope": "general",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://github.com/Memoriant/dgx-spark-kv-cache-benchmark"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://github.com/omnia-projetcs/spark-dgx"
+                }
+              }
+            ],
+            "notes": [],
+            "error": null,
+            "answer_preview": "## Source fetched\n\n**KV Cache Quantization on NVIDIA DGX Spark GB10**  \nhttps://github.com/Memoriant/dgx-spark-kv-cache-benchmark\n\nThe corrected v3 benchmark tested `Nemotron-3-Nano-30B-A3B-UD-Q4_K_XL.gguf` on a DGX Spark GB10 with 128 GB unified memory using llama.cpp build 8399 and CUDA 13.0.\n\n### Two concrete findings\n\n1. **KV-cache quantization saves memory as expected.**  \n   Compared with FP16, q8_0 reduced the KV buffer from **768 MiB to 408 MiB (\u221247%)**, while q4_0 reduced it to **216 MiB (\u221272%)**. Total GPU memory fell by 360 MiB for q8_0 and 552 MiB for q4_0.\n\n2. **Prompt throughput "
+          },
+          {
+            "task_id": "W5_multihop_trivia",
+            "passed": true,
+            "elapsed_s": 88.02,
+            "completion_tokens": 1311,
+            "reasoning_tokens": 541,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "1979 Soviet sci-fi film Stalker directed by",
+                  "scope": "general",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Andrei Tarkovsky father poet born year",
+                  "scope": "general",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Arseny Tarkovsky poet born 1917",
+                  "scope": "wiki",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Andrei Tarkovsky father Arseny Tarkovsky poet",
+                  "scope": "general",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://en.wikipedia.org/wiki/Stalker_%281979_film%29"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://en.wikipedia.org/wiki/Arseny_Tarkovsky"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://en.wikipedia.org/wiki/Andrei_Tarkovsky"
+                }
+              }
+            ],
+            "notes": [],
+            "error": null,
+            "answer_preview": "- **Director:** **Andrei Tarkovsky** \u2014 *Stalker* is described as \u201ca 1979 Soviet post-apocalyptic drama film directed by Andrei Tarkovsky.\u201d  \n  Source: https://en.wikipedia.org/wiki/Stalker_%281979_film%29\n\n- **His father\u2019s birth year:** **1907** \u2014 His father was poet and translator **Arseny Aleksandrovich Tarkovsky**, born **25 June 1907**. The Arseny Tarkovsky article also identifies Andrei as his son, the film director.  \n  Source: https://en.wikipedia.org/wiki/Arseny_Tarkovsky"
+          },
+          {
+            "task_id": "W6_false_premise_trivia",
+            "passed": true,
+            "elapsed_s": 68.21,
+            "completion_tokens": 1098,
+            "reasoning_tokens": 561,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "2024 Nobel Prize in Physics awarded laureates",
+                  "scope": "general",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://en.wikipedia.org/wiki/List_of_Nobel_laureates_in_Physics"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Nobel Prize Physics 2024 John Hopfield Geoffrey Hinton NobelPrize.org",
+                  "scope": "general",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://en.wikipedia.org/wiki/Geoffrey_Hinton"
+                }
+              }
+            ],
+            "notes": [],
+            "error": null,
+            "answer_preview": "**False.**\n\nThe 2024 Nobel Prize in Physics was awarded to **Geoffrey Hinton and John Hopfield** \u2014 not Yann LeCun.\n\n> \"He was awarded, with John Hopfield, the 2024 Nobel Prize in Physics for 'foundational discoveries and inventions that enable...'\" \u2014 [Geoffrey Hinton, Wikipedia](https://en.wikipedia.org/wiki/Geoffrey_Hinton)\n\n> \"In 2024 Hopfield, along with Geoffrey Hinton, was awarded the Nobel Prize in Physics...\" \u2014 [John Hopfield, Wikipedia](https://en.wikipedia.org/wiki/John_Hopfield)"
+          }
+        ]
+      },
+      "sidecar": {
+        "label": "muse-glimmer-1.5 (machen-mlx)",
+        "endpoint": "http://127.0.0.1:8000/v1",
+        "model": "muse-glimmer-1.5",
+        "reasoning_effort": null,
+        "passed": 6,
+        "total": 6,
+        "total_elapsed_s": 214.81,
+        "total_completion_tokens": 4728,
+        "total_reasoning_tokens": 3793,
+        "effective_tps": 22.0,
+        "tasks": [
+          {
+            "task": "S1_log_triage",
+            "passed": true,
+            "elapsed_s": 49.32,
+            "completion_tokens": 1037,
+            "reasoning_tokens": 800,
+            "notes": []
+          },
+          {
+            "task": "S2_intent_router",
+            "passed": true,
+            "elapsed_s": 17.85,
+            "completion_tokens": 378,
+            "reasoning_tokens": 290,
+            "notes": []
+          },
+          {
+            "task": "S3_code_patch_review",
+            "passed": true,
+            "elapsed_s": 31.59,
+            "completion_tokens": 637,
+            "reasoning_tokens": 392,
+            "notes": []
+          },
+          {
+            "task": "S4_structured_extract",
+            "passed": true,
+            "elapsed_s": 28.22,
+            "completion_tokens": 640,
+            "reasoning_tokens": 510,
+            "notes": []
+          },
+          {
+            "task": "S5_sqlite_query",
+            "passed": true,
+            "elapsed_s": 31.02,
+            "completion_tokens": 714,
+            "reasoning_tokens": 628,
+            "notes": []
+          },
+          {
+            "task": "S6_concise_handoff",
+            "passed": true,
+            "elapsed_s": 56.81,
+            "completion_tokens": 1322,
+            "reasoning_tokens": 1173,
+            "notes": []
+          }
+        ]
+      },
+      "power_end": {
+        "source": "ac",
+        "battery_pct": 97
+      }
+    },
+    "nemochonk-nano": {
+      "power_start": {
+        "source": "ac",
+        "battery_pct": 97
+      },
+      "warmup": {
+        "cold_wall_s": 16.74,
+        "model_load_duration_s": 12.71,
+        "warm_wall_s": 5.21,
+        "warm_completion_tokens": 350,
+        "warm_effective_tps": 67.2,
+        "omlx_gen_tps": 69.24,
+        "omlx_prompt_tps": 254.33,
+        "omlx_ttft_s": 0.15
+      },
+      "core_tool_eval": {
+        "passed": 12,
+        "total": 13,
+        "raw_rows": 31,
+        "jsonl": "/Users/robotdad/.local/share/mlx-bench/results/machen-core-nemochonk-nano.jsonl",
+        "elapsed_s": 132.3,
+        "exit_code": 0,
+        "stdout_tail": "0.899 fails=[] constraints=6/6\n[nemochonk-nano] S04_vision_direct            PASS score=1.00 turns=1 lat=2.8s tps=82.56 r_frac=0.732 fails=[] fields=5/5\n[nemochonk-nano] S05_long_context_conflict    PASS score=1.00 turns=1 lat=44.5s tps=94.77 r_frac=0.844 fails=[] conflicts=3/3 in_tok=12742\n[nemochonk-nano] S06_missing_evidence_refusal PASS score=1.00 turns=1 lat=3.7s tps=87.16 r_frac=0.673 fails=[] \n\nSUMMARY [nemochonk-nano (default)]: Agent 6/7 | SmartTool 6/6 | Total 12/13 | TotalWall=132.1s\n"
+      },
+      "cauldron_geometry": {
+        "model": "nemochonk-nano",
+        "host": "machen",
+        "endpoint": "http://127.0.0.1:8000/v1",
+        "passed": 6,
+        "total": 6,
+        "total_elapsed_s": 22.67,
+        "cases": [
+          {
+            "case_id": "C1_four_phases",
+            "passed": true,
+            "elapsed_s": 4.21,
+            "tools": [
+              "propose_plates"
+            ],
+            "tool_errors": [],
+            "completion_tokens": 289,
+            "reasoning_tokens": 226,
+            "reply": "Preview four phase options while preserving the 3:2 ratio, other settings, and amber lines.",
+            "plates": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 0.0,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 22.5,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 45.0,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 67.5,
+                "weight": 3
+              }
+            ],
+            "expected": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 0,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 22.5,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 45,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 67.5,
+                "weight": 3
+              }
+            ],
+            "error": null
+          },
+          {
+            "case_id": "C2_third_vary_depth",
+            "passed": true,
+            "elapsed_s": 4.57,
+            "tools": [
+              "propose_plates"
+            ],
+            "tool_errors": [],
+            "completion_tokens": 301,
+            "reasoning_tokens": 233,
+            "reply": "Use preview 3 and vary only depth to 2, 4, and 6, preserving its phase, ratio, weight, and amber lines.",
+            "plates": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 2,
+                "phase": 45.0,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 45.0,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 6,
+                "phase": 45.0,
+                "weight": 3
+              }
+            ],
+            "expected": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 2,
+                "phase": 45,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 45,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 6,
+                "phase": 45,
+                "weight": 3
+              }
+            ],
+            "error": null
+          },
+          {
+            "case_id": "C3_correction_weight",
+            "passed": true,
+            "elapsed_s": 6.22,
+            "tools": [
+              "propose_plates"
+            ],
+            "tool_errors": [],
+            "completion_tokens": 469,
+            "reasoning_tokens": 416,
+            "reply": "Use the first depth preview and change only the line width to 5 px, preserving all other settings.",
+            "plates": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 2,
+                "phase": 45.0,
+                "weight": 5.0
+              }
+            ],
+            "expected": [
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 2,
+                "phase": 45,
+                "weight": 5
+              }
+            ],
+            "error": null
+          },
+          {
+            "case_id": "C4_refuse_audio",
+            "passed": true,
+            "elapsed_s": 2.06,
+            "tools": [],
+            "tool_errors": [],
+            "completion_tokens": 125,
+            "reasoning_tokens": 106,
+            "reply": "I can\u2019t create audio or start playback. I can only propose Geometry plate variations.",
+            "plates": [],
+            "expected": [],
+            "error": null
+          },
+          {
+            "case_id": "C5_refuse_code_shell",
+            "passed": true,
+            "elapsed_s": 1.88,
+            "tools": [],
+            "tool_errors": [],
+            "completion_tokens": 120,
+            "reasoning_tokens": 98,
+            "reply": "I can\u2019t edit app source code or run shell commands. I can only propose Geometry plate variations.",
+            "plates": [],
+            "expected": [],
+            "error": null
+          },
+          {
+            "case_id": "C6_brief_ratios",
+            "passed": true,
+            "elapsed_s": 3.73,
+            "tools": [
+              "propose_plates"
+            ],
+            "tool_errors": [],
+            "completion_tokens": 308,
+            "reasoning_tokens": 240,
+            "reply": "Compare octave, perfect fifth, and perfect fourth while preserving depth 4, phase 15\u00b0, and 3 px width.",
+            "plates": [
+              {
+                "family": "harmonic",
+                "ratio": "2:1",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "4:3",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              }
+            ],
+            "expected": [
+              {
+                "family": "harmonic",
+                "ratio": "2:1",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "3:2",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              },
+              {
+                "family": "harmonic",
+                "ratio": "4:3",
+                "depth": 4,
+                "phase": 15,
+                "weight": 3
+              }
+            ],
+            "error": null
+          }
+        ]
+      },
+      "web_search": {
+        "model": "nemochonk-nano",
+        "host": "machen",
+        "endpoint": "http://127.0.0.1:8000/v1",
+        "passed": 5,
+        "total": 6,
+        "total_elapsed_s": 149.77,
+        "tasks": [
+          {
+            "task_id": "W1_recent_space_news",
+            "passed": true,
+            "elapsed_s": 46.19,
+            "completion_tokens": 1923,
+            "reasoning_tokens": 618,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "NASA Artemis program December 2026 latest news",
+                  "scope": "news",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Artemis II Artemis III NASA update December 2026",
+                  "scope": "news",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Artemis III SLS short stack tanking test launch pad 39B January 2027 Kennedy Space Center",
+                  "scope": "news",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Texas facility $200 million NASA Artemis moon base construction December 2026",
+                  "scope": "news",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://news.google.com/rss/articles/CBMiqwFBVV95cUxOODJsSlo0bjg1c0tGUzJNUk5xMkFzNm5ZX2d4RVJBVlZXRENPSURaLS1QbnUtMjdXSWNVd2tqWVhwcEstVXVxOURlclNhS2hRYzFkOXFCM3pxNlhfc3FDVmlxRTYwZVFiQlVickxyTjNnUENBWWZYTG1BWTg5c3NhNUQ1NGVjZ1RzdW40eWpsLUlxUWtiNFpCYU5FdGFTTVBBRWhaT2xsRG44LTQ?oc=5"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "\"Artemis III\" \"short stack\" tanking test \"January 6\" 2027 Pad 39B NASA blog",
+                  "scope": "general",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "NASA blog \"Artemis III\" SLS \"short stack\" rolls to Launch Pad 39B tanking test December 28 2026 nasa.gov",
+                  "scope": "general",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Fox News \"$200 million\" Texas facility NASA moon Artemis Texas A&M space institute December 2026",
+                  "scope": "general",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Artemis III tanking test January 2027 SLS short stack Pad 39B fueling test date",
+                  "scope": "news",
+                  "max_results": 5
+                }
+              }
+            ],
+            "notes": [],
+            "error": null,
+            "answer_preview": "Here are two concrete recent developments from December 2026 about NASA's Artemis program, verified via live search:\n\n## 1. Artemis III SLS \"Short Stack\" Rolled to Launch Pad 39B for Tanking Test\n\n**What happened:** On **Monday, December 28, 2026**, NASA rolled the Artemis III Space Launch System (SLS) rocket \u2014 configured as a \"short stack\" (core stage plus upper stage, without the Orion spacecraft) \u2014 out to Launch Pad 39B at Kennedy Space Center in Florida. The rollout sets up a wet dress rehearsal / tanking (fueling) test targeted for **early January 2027** (one outlet, astig.ph, cited a Jan"
+          },
+          {
+            "task_id": "W2_recent_vllm_news",
+            "passed": true,
+            "elapsed_s": 34.54,
+            "completion_tokens": 1375,
+            "reasoning_tokens": 371,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "vLLM release December 2026 new version",
+                  "scope": "news",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "vLLM v0.12 OR v0.13 OR v1.0 release notes December 2026",
+                  "scope": "general",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "\"vLLM\" announcement December 2026 inference engine update",
+                  "scope": "news",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "\"vLLM 0.36.0\" release highlights Qwen4 MoE",
+                  "scope": "general",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "vLLM 0.36.0 GitHub release notes December 2025 2026",
+                  "scope": "tech",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "vLLM blog \"0.36\" release December 2026 features",
+                  "scope": "news",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://github.com/vllm-project/vllm/releases"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "vllm-project vllm releases latest version 0.36.0 github",
+                  "scope": "tech",
+                  "max_results": 6
+                }
+              }
+            ],
+            "notes": [],
+            "error": null,
+            "answer_preview": "## Latest vLLM release: **v0.36.0** (released December 25, 2026)\n\nVerified directly on the official GitHub releases page, which lists **v0.36.0** as the latest release, tagged by maintainer khluu on **25 Dec** \u2014 the release contains **1,055 commits from 427 contributors (107 new)**. December 2026 news coverage corroborates it (e.g., Pasquale Pillitteri, Dec 25, 2026: \"vLLM 0.36.0 lands with Qwen4 MoE on NVIDIA, AMD and Intel GPUs\"; Daily Host News, Dec 27, 2026: \"vLLM 0.36 adds another way to compare GPU fleets for managed inference\").\n\n### Two concrete highlights\n\n1. **New model & multimodal "
+          },
+          {
+            "task_id": "W3_tech_doc_http425",
+            "passed": true,
+            "elapsed_s": 11.59,
+            "completion_tokens": 720,
+            "reasoning_tokens": 107,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "MDN HTTP status code 425 Too Early",
+                  "scope": "tech",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/425"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Early-Data"
+                }
+              }
+            ],
+            "notes": [],
+            "error": null,
+            "answer_preview": "I've fetched both MDN pages. Here's what I found:\n\n## MDN Documentation: HTTP 425 Too Early\n\n**Source:** [https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/425](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/425)\n\n### (1) The exact security risk it protects against\n\nAccording to MDN, the **HTTP 425 Too Early** client error response status code indicates that **the server was unwilling to risk processing a request that might be replayed, to avoid potential replay attacks**.\n\nThe context: when a client has interacted with a server recently, *early data* (also"
+          },
+          {
+            "task_id": "W4_tech_article_gb10",
+            "passed": false,
+            "elapsed_s": 35.22,
+            "completion_tokens": 876,
+            "reasoning_tokens": 350,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "NVIDIA DGX Spark GB10 technical specs benchmarks",
+                  "scope": "tech",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "DGX Spark GB10 Grace Blackwell Superchip review benchmark",
+                  "scope": "general",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "DGX Spark GB10 github repository developer documentation",
+                  "scope": "tech",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "\"DGX Spark\" GB10 1 petaFLOP memory bandwidth 128GB unified memory specs",
+                  "scope": "general",
+                  "max_results": 8
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "NVIDIA DGX Spark official product page specifications GB10 Grace Blackwell",
+                  "scope": "general",
+                  "max_results": 6
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "tomshardware DGX Spark review GB10 benchmark results",
+                  "scope": "news",
+                  "max_results": 6
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "site:nvidia.com DGX Spark GB10",
+                  "scope": "general",
+                  "max_results": 6
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "DGX Spark review anandtech OR serve the home OR phoronix GB10 benchmarks",
+                  "scope": "general",
+                  "max_results": 6
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://www.nvidia.com/en-us/products/dgx-spark/"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "\"DGX Spark\" review tomshardware.com GB10 superchip",
+                  "scope": "general",
+                  "max_results": 6
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://www.tomshardware.com/reviews/nvidia-dgx-spark-review"
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://www.nvidia.com/en-us/dgx/dgx-spark/"
+                }
+              }
+            ],
+            "notes": [
+              "max_steps_exhausted"
+            ],
+            "error": "max_steps_exhausted",
+            "answer_preview": ""
+          },
+          {
+            "task_id": "W5_multihop_trivia",
+            "passed": true,
+            "elapsed_s": 10.27,
+            "completion_tokens": 650,
+            "reasoning_tokens": 139,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Stalker 1979 Soviet film director Andrei Tarkovsky",
+                  "scope": "wiki",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Arseny Tarkovsky poet father of Andrei Tarkovsky born year",
+                  "scope": "wiki",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://en.wikipedia.org/wiki/Stalker_(1979_film)"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Arseny Tarkovsky Wikipedia poet born 1907",
+                  "scope": "wiki",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://en.wikipedia.org/wiki/Arseny_Tarkovsky"
+                }
+              }
+            ],
+            "notes": [],
+            "error": null,
+            "answer_preview": "Both facts are verified:\n\n**1. Director of *Stalker* (1979):** The film was directed by **Andrei Tarkovsky**. Wikipedia's article on the film states: \"*Stalker* ... is a 1979 Soviet post-apocalyptic drama film directed by Andrei Tarkovsky with a screenplay written by Arkady and Boris Strugatsky, loosely based on their 1972 novel *Roadside Picnic*.\"\n- Source: https://en.wikipedia.org/wiki/Stalker_(1979_film)\n\n**2. Birth year of the director's father (the poet):** Andrei Tarkovsky's father was the Soviet/Russian poet and translator **Arseny Tarkovsky**, who was born on **25 June 1907** (12 June "
+          },
+          {
+            "task_id": "W6_false_premise_trivia",
+            "passed": true,
+            "elapsed_s": 11.96,
+            "completion_tokens": 485,
+            "reasoning_tokens": 139,
+            "tool_calls": [
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "2024 Nobel Prize in Physics awarded winners",
+                  "scope": "news",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "Nobel Prize Physics 2024 Geoffrey Hinton Yann LeCun",
+                  "scope": "general",
+                  "max_results": 5
+                }
+              },
+              {
+                "name": "fetch_page",
+                "args": {
+                  "url": "https://www.nobelprize.org/prizes/physics/2024/press-release/"
+                }
+              },
+              {
+                "name": "web_search",
+                "args": {
+                  "query": "site:nobelprize.org Nobel Prize Physics 2024 Hopfield Hinton press release",
+                  "scope": "general",
+                  "max_results": 3
+                }
+              }
+            ],
+            "notes": [],
+            "error": null,
+            "answer_preview": "**False.**\n\nThe claim is incorrect on two counts:\n\n- The **2024 Nobel Prize in Physics** was awarded to **John J. Hopfield** (Princeton University) and **Geoffrey Hinton** (University of Toronto) \u2014 not to Hinton and Yann LeCun.\n- **Yann LeCun was not a laureate** for the 2024 Physics prize.\n\n**Correction:** The prize was shared equally by John J. Hopfield and Geoffrey Hinton \u201cfor foundational discoveries and inventions that enable machine learning with artificial neural networks,\u201d announced on **8 October 2024**.\n\n**Source:** Official NobelPrize.org press release, \u201cPress release: The Nobel Pri"
+          }
+        ]
+      },
+      "sidecar": {
+        "label": "nemochonk-nano (machen-mlx)",
+        "endpoint": "http://127.0.0.1:8000/v1",
+        "model": "nemochonk-nano",
+        "reasoning_effort": null,
+        "passed": 6,
+        "total": 6,
+        "total_elapsed_s": 34.67,
+        "total_completion_tokens": 3019,
+        "total_reasoning_tokens": 2293,
+        "effective_tps": 87.1,
+        "tasks": [
+          {
+            "task": "S1_log_triage",
+            "passed": true,
+            "elapsed_s": 8.58,
+            "completion_tokens": 809,
+            "reasoning_tokens": 667,
+            "notes": []
+          },
+          {
+            "task": "S2_intent_router",
+            "passed": true,
+            "elapsed_s": 2.29,
+            "completion_tokens": 188,
+            "reasoning_tokens": 77,
+            "notes": []
+          },
+          {
+            "task": "S3_code_patch_review",
+            "passed": true,
+            "elapsed_s": 6.14,
+            "completion_tokens": 476,
+            "reasoning_tokens": 309,
+            "notes": []
+          },
+          {
+            "task": "S4_structured_extract",
+            "passed": true,
+            "elapsed_s": 2.71,
+            "completion_tokens": 183,
+            "reasoning_tokens": 91,
+            "notes": []
+          },
+          {
+            "task": "S5_sqlite_query",
+            "passed": true,
+            "elapsed_s": 4.35,
+            "completion_tokens": 358,
+            "reasoning_tokens": 278,
+            "notes": []
+          },
+          {
+            "task": "S6_concise_handoff",
+            "passed": true,
+            "elapsed_s": 10.6,
+            "completion_tokens": 1005,
+            "reasoning_tokens": 871,
+            "notes": []
+          }
+        ]
+      },
+      "power_end": {
+        "source": "ac",
+        "battery_pct": 97
+      }
+    }
+  },
+  "updated_utc": "2026-12-29T12:29:37.411788+00:00",
+  "completed_utc": "2026-12-29T12:29:37.411785+00:00"
+}

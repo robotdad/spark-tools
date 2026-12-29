@@ -1,0 +1,68 @@
+{
+  "suite": "sidecar-triage-extract-review-sql",
+  "timestamp_utc": "2026-12-29T20:45:15.201805+00:00",
+  "results": [
+    {
+      "label": "muse-glimmer-1.5 (monad) (default)",
+      "endpoint": "http://127.0.0.1:8002/v1",
+      "model": "muse-glimmer-1.5",
+      "reasoning_effort": null,
+      "passed": 6,
+      "total": 6,
+      "total_elapsed_s": 322.47,
+      "total_completion_tokens": 4713,
+      "total_reasoning_tokens": 3815,
+      "effective_tps": 14.6,
+      "tasks": [
+        {
+          "task": "S1_log_triage",
+          "passed": true,
+          "elapsed_s": 59.79,
+          "completion_tokens": 856,
+          "reasoning_tokens": 633,
+          "notes": []
+        },
+        {
+          "task": "S2_intent_router",
+          "passed": true,
+          "elapsed_s": 33.05,
+          "completion_tokens": 488,
+          "reasoning_tokens": 399,
+          "notes": []
+        },
+        {
+          "task": "S3_code_patch_review",
+          "passed": true,
+          "elapsed_s": 40.94,
+          "completion_tokens": 597,
+          "reasoning_tokens": 368,
+          "notes": []
+        },
+        {
+          "task": "S4_structured_extract",
+          "passed": true,
+          "elapsed_s": 47.17,
+          "completion_tokens": 692,
+          "reasoning_tokens": 561,
+          "notes": []
+        },
+        {
+          "task": "S5_sqlite_query",
+          "passed": true,
+          "elapsed_s": 53.83,
+          "completion_tokens": 793,
+          "reasoning_tokens": 709,
+          "notes": []
+        },
+        {
+          "task": "S6_concise_handoff",
+          "passed": true,
+          "elapsed_s": 87.69,
+          "completion_tokens": 1287,
+          "reasoning_tokens": 1145,
+          "notes": []
+        }
+      ]
+    }
+  ]
+}
