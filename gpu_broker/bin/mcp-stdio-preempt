@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Locked server-side non-owner (LEASE_HOLDER) MCP stdio entrypoint for Dyad
+# preemption callers (`dyad-preempt-caller`). Rejects client CLI arguments so
+# callers cannot alter profile, role, DB path, or gain OWNER privilege.
+if [ "$#" -ne 0 ]; then
+  echo "error: mcp-stdio-preempt accepts no client arguments" >&2
+  exit 2
+fi
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+STATE_DIR="${GPU_BROKER_STATE_DIR:-${REPO_ROOT}/gpu_broker/state}"
+export PYTHONPATH="${REPO_ROOT}"
+export PYTHONUNBUFFERED=1
+unset GPU_BROKER_PROFILE || true
+unset GPU_BROKER_DB || true
+
+exec python3 -m gpu_broker.mcp_stdio \
+  --locked-profile dyad-preempt-caller \
+  --db-path "${STATE_DIR}/broker.sqlite3"

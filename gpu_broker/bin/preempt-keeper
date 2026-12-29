@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Independent Ambrose background keeper for Dyad In Frame preemption holds.
+# Survives caller disconnect and Ambrose reboot; refreshes active Dyad markers
+# every 20s (<=30s contract against Dyad's 120s local-clock window), expires
+# bounded TTLs, retries failed marker removals, and makes zero SSH calls when idle.
+if [ "$#" -ne 0 ]; then
+  echo "error: preempt-keeper accepts no arguments" >&2
+  exit 2
+fi
+
+WORKSPACE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+export PYTHONPATH="${WORKSPACE_ROOT}"
+exec python3 -m gpu_broker.preemption keeper --poll-interval 5 --refresh-interval 20

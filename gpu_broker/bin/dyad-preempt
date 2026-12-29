@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Stable local Ambrose CLI for the Dyad In Frame GPU preemption controller.
+# Directly callable on Ambrose (or via existing authenticated SSH to ambrose).
+# Never polls Ducasse; strictly scoped to Dyad GPU preemption holds.
+WORKSPACE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+export PYTHONPATH="${WORKSPACE_ROOT}"
+exec python3 -m gpu_broker.preemption "$@"

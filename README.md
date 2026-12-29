@@ -162,3 +162,9 @@ acceptance gates. The 49 GB BF16
 `google/gemma-4-26B-A4B-it` trial exhausted host headroom at 0.70 and is not
 recommended for this monad role. See
 [`docs/MODEL-NOTES.md`](docs/MODEL-NOTES.md) for details.
+
+## Fleet GPU Broker & Model Mirroring
+
+- **`gpu_broker/`** — Pure Python stdlib fleet GPU coordination broker (Slices 1–5): peer-symmetric DGX Spark (`monad`/`dyad`) + Windows NVIDIA (`ducasse`) + zero-SSH macOS (`machen`) placement scheduling, WAL SQLite reservation ledger, live read-only telemetry adapters, host-scoped In Frame backfill coordination & preemption controller, and least-privilege MCP stdio entrypoints. See [`gpu_broker/README.md`](gpu_broker/README.md).
+- **`bin/spark-sync-models`** — Mirrors canonical `~/models/image-gen/` (and optionally `~/.cache/huggingface/hub/`) across Sparks over the 200Gb/s ConnectX-7 QSFP link (`--check`, `--push`, `--pull`) and emits a live-verified `~/models/inventory.json` (`--inventory`).
+- **`docs/model-inventory.md`** — Canonical fleet inventory of mirrored image/video generation weights, HuggingFace LLM caches, pre-pulled vLLM Docker images, and consumer symlink bindings.

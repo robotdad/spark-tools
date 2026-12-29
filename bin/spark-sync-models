@@ -1,0 +1,360 @@
+#!/usr/bin/env bash
+# spark-sync-models - Mirror ~/models/image-gen/ (and optional HF cache) across
+# peer DGX Sparks over the ConnectX-7 200Gb/s QSFP interconnect, and emit a
+# live-verified JSON inventory manifest (~/models/inventory.json).
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SPARK_TOOLS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+# Optional cluster config (falls back cleanly when run standalone/in tests)
+SPARK_PRIMARY_HOST="${SPARK_PRIMARY_HOST:-monad}"
+SPARK_SECONDARY_HOST="${SPARK_SECONDARY_HOST:-dyad}"
+SPARK_QSFP_IFACE="${SPARK_QSFP_IFACE:-enp1s0f0np0}"
+SPARK_CONFIG_DIR="${SPARK_CONFIG_DIR:-${HOME}/.config/spark-tools}"
+if [[ -f "${SPARK_CONFIG_DIR}/cluster.env" ]]; then
+    # shellcheck source=/dev/null
+    source "${SPARK_CONFIG_DIR}/cluster.env"
+fi
+
+MODELS_ROOT="${SPARK_MODELS_ROOT:-${HOME}/models}"
+IMAGE_GEN_DIR="${MODELS_ROOT}/image-gen"
+INVENTORY_PATH="${MODELS_ROOT}/inventory.json"
+HF_HUB_DIR="${HF_HOME:-${HOME}/.cache/huggingface}/hub"
+
+usage() {
+    cat <<'USAGE'
+Usage: spark-sync-models <command> [options]
+
+Commands:
+  --check              Dry-run rsync parity check against peer (exit 0 if in sync, 3 if drift)
+  --push               Push local ~/models/image-gen/ to peer over CX7 QSFP
+  --pull               Pull peer ~/models/image-gen/ to local over CX7 QSFP
+  --inventory          Write live-verified ~/models/inventory.json on this host
+  --help, -h           Show this help text
+
+Options:
+  --peer <host>        Override peer hostname or IP (default: auto-select primary/secondary)
+  --include-hf         Also sync ~/.cache/huggingface/hub/ (used with --check/--push/--pull)
+  --output <path>      Output path for --inventory (default: ~/models/inventory.json)
+  --no-qsfp            Use SSH hostname directly instead of auto-discovering CX7 link-local IP
+USAGE
+}
+
+resolve_peer_host() {
+    local local_host
+    local_host="$(hostname -s)"
+    if [[ -n "${PEER_OVERRIDE}" ]]; then
+        printf '%s\n' "${PEER_OVERRIDE}"
+        return 0
+    fi
+    if [[ "${local_host}" == "${SPARK_PRIMARY_HOST}" ]]; then
+        printf '%s\n' "${SPARK_SECONDARY_HOST}"
+    elif [[ "${local_host}" == "${SPARK_SECONDARY_HOST}" ]]; then
+        printf '%s\n' "${SPARK_PRIMARY_HOST}"
+    else
+        echo "error: cannot infer peer for host '${local_host}'; pass --peer <host>" >&2
+        return 2
+    fi
+}
+
+resolve_transfer_target() {
+    local peer="$1"
+    if [[ "${USE_QSFP}" != "true" ]]; then
+        printf '%s\n' "${peer}"
+        return 0
+    fi
+    # If peer is already an IPv4 address, use it directly.
+    if [[ "${peer}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        printf '%s\n' "${peer}"
+        return 0
+    fi
+    local qsfp_ip=""
+    qsfp_ip="$(ssh -o BatchMode=yes -o ConnectTimeout=5 "${peer}" \
+        "ip -4 -o addr show dev ${SPARK_QSFP_IFACE} 2>/dev/null | awk '{print \$4}' | cut -d/ -f1 | head -n1" 2>/dev/null || true)"
+    if [[ -n "${qsfp_ip}" ]]; then
+        printf '%s\n' "${qsfp_ip}"
+    else
+        echo "warning: CX7 interface ${SPARK_QSFP_IFACE} IP not found on ${peer}; falling back to ${peer}" >&2
+        printf '%s\n' "${peer}"
+    fi
+}
+
+generate_inventory() {
+    local out_path="$1"
+    mkdir -p "$(dirname "${out_path}")"
+    python3 - "${IMAGE_GEN_DIR}" "${HF_HUB_DIR}" "${out_path}" <<'PY'
+import datetime
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+image_gen_root = Path(sys.argv[1])
+hf_hub_root = Path(sys.argv[2])
+out_path = Path(sys.argv[3])
+
+WEIGHT_EXTS = {".safetensors", ".pth", ".pt", ".bin", ".ckpt", ".onnx", ".gguf"}
+
+
+def dir_stats(root: Path) -> tuple[int, int]:
+    total_bytes = 0
+    file_count = 0
+    seen_inodes: set[tuple[int, int]] = set()
+    if not root.exists():
+        return 0, 0
+    for dirpath, _, filenames in os.walk(root):
+        for fname in filenames:
+            p = Path(dirpath) / fname
+            try:
+                st = p.lstat()
+            except OSError:
+                continue
+            if os.path.islink(p):
+                continue
+            file_count += 1
+            key = (st.st_dev, st.st_ino)
+            if key not in seen_inodes:
+                seen_inodes.add(key)
+                total_bytes += st.st_size
+    return total_bytes, file_count
+
+
+def deref_snapshot_bytes(snapshots_dir: Path) -> tuple[int, list[str]]:
+    if not snapshots_dir.is_dir():
+        return 0, []
+    revs = sorted(p.name for p in snapshots_dir.iterdir() if p.is_dir())
+    total_bytes = 0
+    seen_inodes: set[tuple[int, int]] = set()
+    for rev in revs:
+        for dirpath, _, filenames in os.walk(snapshots_dir / rev):
+            for fname in filenames:
+                p = Path(dirpath) / fname
+                try:
+                    st = p.stat()  # dereference HF snapshot symlinks to CAS blobs
+                except OSError:
+                    continue
+                key = (st.st_dev, st.st_ino)
+                if key not in seen_inodes:
+                    seen_inodes.add(key)
+                    total_bytes += st.st_size
+    return total_bytes, revs
+
+
+image_gen_suites = {}
+if image_gen_root.is_dir():
+    for entry in sorted(image_gen_root.iterdir()):
+        if not entry.is_dir():
+            continue
+        total_bytes, file_count = dir_stats(entry)
+        weights = []
+        for dirpath, _, filenames in os.walk(entry):
+            for fname in sorted(filenames):
+                p = Path(dirpath) / fname
+                if p.suffix.lower() in WEIGHT_EXTS:
+                    try:
+                        size = p.stat().st_size
+                    except OSError:
+                        size = None
+                    weights.append({
+                        "path": str(p.relative_to(entry)),
+                        "bytes": size,
+                    })
+        weights.sort(key=lambda w: w["path"])
+        image_gen_suites[entry.name] = {
+            "path": str(entry),
+            "bytes": total_bytes,
+            "gib": round(total_bytes / (1024 ** 3), 2),
+            "file_count": file_count,
+            "weights": weights,
+        }
+
+hf_models = []
+if hf_hub_root.is_dir():
+    for entry in sorted(hf_hub_root.iterdir()):
+        if not entry.is_dir() or not entry.name.startswith("models--"):
+            continue
+        repo_id = entry.name[len("models--"):].replace("--", "/", 1)
+        total_bytes, revs = deref_snapshot_bytes(entry / "snapshots")
+        hf_models.append({
+            "repo_id": repo_id,
+            "revisions": revs,
+            "bytes": total_bytes,
+            "gib": round(total_bytes / (1024 ** 3), 2),
+            "complete": total_bytes > 1024 * 1024,
+        })
+
+docker_images = []
+if shutil.which("docker"):
+    try:
+        proc = subprocess.run(
+            ["docker", "images", "--format", "{{.Repository}}:{{.Tag}}\t{{.ID}}\t{{.Size}}"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if proc.returncode == 0:
+            for line in proc.stdout.splitlines():
+                parts = line.split("\t")
+                if len(parts) == 3:
+                    docker_images.append({
+                        "image": parts[0],
+                        "id": parts[1],
+                        "size": parts[2],
+                    })
+    except Exception:
+        pass
+
+home = Path.home()
+known_symlinks = [
+    home / "media/comfyui/models",
+    home / "media/ltx-layout/models",
+    home / "experiments/shadow-cauldron/ideogram46/weights",
+    home / "h3-shadow-dec26/models",
+]
+symlink_bindings = {}
+for link in known_symlinks:
+    if link.is_symlink():
+        symlink_bindings[str(link)] = {
+            "target": os.readlink(link),
+            "resolved": str(link.resolve()),
+            "exists": link.exists(),
+        }
+
+du = shutil.disk_usage(str(home))
+manifest = {
+    "schema_version": "spark-model-inventory.v1",
+    "generated_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
+    "host": platform.node().split(".")[0],
+    "disk_home": {
+        "total_gib": round(du.total / (1024 ** 3), 1),
+        "used_gib": round(du.used / (1024 ** 3), 1),
+        "free_gib": round(du.free / (1024 ** 3), 1),
+        "used_pct": round((du.used / du.total) * 100.0, 1) if du.total else 0.0,
+    },
+    "image_gen_root": str(image_gen_root),
+    "image_gen_suites": image_gen_suites,
+    "hf_hub_root": str(hf_hub_root),
+    "hf_models": hf_models,
+    "docker_images": docker_images,
+    "symlink_bindings": symlink_bindings,
+}
+
+tmp_path = out_path.with_suffix(out_path.suffix + ".tmp")
+tmp_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+os.replace(tmp_path, out_path)
+print(f"Wrote {out_path} ({len(image_gen_suites)} image-gen suites, {len(hf_models)} HF repos, {len(docker_images)} Docker images)")
+PY
+}
+
+ACTION=""
+PEER_OVERRIDE=""
+INCLUDE_HF="false"
+USE_QSFP="true"
+OUT_PATH="${INVENTORY_PATH}"
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --check|--push|--pull|--inventory)
+            if [[ -n "${ACTION}" ]]; then
+                echo "error: specify only one action (--check, --push, --pull, or --inventory)" >&2
+                exit 2
+            fi
+            ACTION="${1#--}"
+            shift
+            ;;
+        --peer)
+            [[ $# -ge 2 ]] || { echo "error: --peer requires an argument" >&2; exit 2; }
+            PEER_OVERRIDE="$2"
+            shift 2
+            ;;
+        --include-hf)
+            INCLUDE_HF="true"
+            shift
+            ;;
+        --no-qsfp)
+            USE_QSFP="false"
+            shift
+            ;;
+        --output)
+            [[ $# -ge 2 ]] || { echo "error: --output requires a path" >&2; exit 2; }
+            OUT_PATH="$2"
+            shift 2
+            ;;
+        --help|-h)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "error: unknown argument: $1" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
+if [[ -z "${ACTION}" ]]; then
+    usage >&2
+    exit 2
+fi
+
+if [[ "${ACTION}" == "inventory" ]]; then
+    generate_inventory "${OUT_PATH}"
+    exit 0
+fi
+
+PEER_HOST="$(resolve_peer_host)"
+TARGET_HOST="$(resolve_transfer_target "${PEER_HOST}")"
+SSH_CMD="ssh -o BatchMode=yes"
+
+sync_pair() {
+    local label="$1"
+    local local_dir="$2"
+    local remote_dir="$3"
+    local src=""
+    local dst=""
+
+    mkdir -p "${local_dir}"
+    if [[ "${ACTION}" == "push" ]]; then
+        src="${local_dir%/}/"
+        dst="${TARGET_HOST}:${remote_dir%/}/"
+    else
+        src="${TARGET_HOST}:${remote_dir%/}/"
+        dst="${local_dir%/}/"
+    fi
+
+    if [[ "${ACTION}" == "check" ]]; then
+        local diff_out
+        diff_out="$(rsync -aHn --itemize-changes -e "${SSH_CMD}" "${src}" "${dst}")"
+        if [[ -z "${diff_out}" ]]; then
+            echo "[OK] ${label}: in sync with ${PEER_HOST} (${TARGET_HOST})"
+            return 0
+        else
+            local count
+            count="$(printf '%s\n' "${diff_out}" | wc -l)"
+            echo "[DRIFT] ${label}: ${count} item(s) differ vs ${PEER_HOST} (${TARGET_HOST})"
+            printf '%s\n' "${diff_out}" | head -n 30
+            return 3
+        fi
+    else
+        echo "==> ${ACTION} ${label}: ${src} -> ${dst}"
+        rsync -aH --info=progress2 -e "${SSH_CMD}" "${src}" "${dst}"
+    fi
+}
+
+status=0
+if ! sync_pair "image-gen" "${IMAGE_GEN_DIR}" "~/models/image-gen"; then
+    status=$?
+fi
+
+if [[ "${INCLUDE_HF}" == "true" ]]; then
+    if ! sync_pair "hf-hub" "${HF_HUB_DIR}" "~/.cache/huggingface/hub"; then
+        status=$?
+    fi
+fi
+
+exit "${status}"

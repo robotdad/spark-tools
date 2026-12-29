@@ -58,3 +58,6 @@ proxy/.venv/
 
 # HuggingFace cache (never in repo)
 .cache/
+
+# Fleet GPU broker runtime SQLite state
+gpu_broker/state/
