@@ -40,6 +40,8 @@ class SchedulerConfig:
     retry_after_min_seconds: int = 30
     retry_after_max_seconds: int = 1800
     desktop_vram_busy_threshold_gib: float = 2.5
+    interactive_desktop_vram_heavy_gib: float = 5.0
+    interactive_desktop_vram_reserve_gib: float = 2.0
 
 
 def _matches_any_reservation(proc: GpuProcess, reservations: Iterable[ReservationRecord]) -> bool:
@@ -331,13 +333,20 @@ def evaluate_placement(
             if not p.protected_service
             and (p.owner_initiated or not _matches_any_reservation(p, all_active_records))
         ]
-        if host.human_desktop_active and (
-            request.workload_class
-            in (WorkloadClass.PRIORITY_BACKGROUND, WorkloadClass.YIELDABLE_BACKFILL)
-            or request.requires_exclusive_gpu
-            or host.desktop_vram_gib >= cfg.desktop_vram_busy_threshold_gib
-        ):
-            non_res_blockers.append("human_desktop_active")
+        desktop_interactive_reserve_gib = 0.0
+        if host.human_desktop_active:
+            if (
+                request.workload_class
+                in (WorkloadClass.PRIORITY_BACKGROUND, WorkloadClass.YIELDABLE_BACKFILL)
+                or request.requires_exclusive_gpu
+                or host.desktop_vram_gib >= cfg.interactive_desktop_vram_heavy_gib
+            ):
+                non_res_blockers.append("human_desktop_active")
+            elif request.workload_class == WorkloadClass.INTERACTIVE:
+                desktop_interactive_reserve_gib = cfg.interactive_desktop_vram_reserve_gib
+                notes.append(
+                    f"interactive_non_idle_desktop_reserve_gib:{desktop_interactive_reserve_gib:.1f}"
+                )
 
         if unmanaged_human_procs and (
             request.requires_exclusive_gpu
@@ -422,6 +431,8 @@ def evaluate_placement(
             yielded_procs=[],
             now=now_utc,
         )
+        if direct_free_gib is not None and desktop_interactive_reserve_gib > 0.0:
+            direct_free_gib = round(max(0.0, direct_free_gib - desktop_interactive_reserve_gib), 2)
         vram_needed_direct = 0.0 if warm_match else request.est_vram_gib
 
         direct_blockers = list(all_hard_blockers)
@@ -470,6 +481,10 @@ def evaluate_placement(
                 yielded_procs=yieldable_procs,
                 now=now_utc,
             )
+            if post_yield_free_gib is not None and desktop_interactive_reserve_gib > 0.0:
+                post_yield_free_gib = round(
+                    max(0.0, post_yield_free_gib - desktop_interactive_reserve_gib), 2
+                )
             vram_needed = 0.0 if warm_match else request.est_vram_gib
             if post_yield_free_gib is not None and post_yield_free_gib >= vram_needed:
                 y_ids = tuple(e.record.reservation_id for e in yieldable_res)
@@ -641,6 +656,9 @@ def _score_host(
     if host.is_workstation and not is_deliberate_target:
         # Keep overflow workstations below primary peers even when overflow is enabled.
         score -= 150.0
+    if host.human_desktop_active and not is_deliberate_target:
+        # Prefer an idle workstation over a non-idle desktop when both are eligible.
+        score -= 25.0
     score += min(effective_free_gib, 128.0) * 0.5
     if host.disk_free_gib is not None:
         score += min(host.disk_free_gib, 2000.0) * 0.01

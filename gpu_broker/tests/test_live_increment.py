@@ -183,6 +183,50 @@ NVIDIA GeForce RTX 4080, 16376, 2226, 13823, 5
         self.assertIn("qwen2.5:14b", snap.cached_models)
         self.assertAlmostEqual(snap.free_vram_gib or 0.0, 13823 / 1024.0, places=2)
 
+    def test_ducasse_wddm_gpu_proc_mem_fallback_and_wraparound_clamp(self) -> None:
+        """When Windows WDDM nvidia-smi reports [N/A] for a compute PID (e.g. ComfyUI),
+        ===GPU_PROC_MEM=== attributes exact MiB to the compute process instead of blaming
+        the human desktop, while rejecting WDDM counter wraparound outliers."""
+        raw = """===TIME===
+2026-12-29T08:12:00Z
+===GPU===
+NVIDIA GeForce RTX 4080, 16376, 10312, 5734, 12
+===GPU_OK===
+1
+===APPS===
+66664, C:\\Users\\robotdad\\AppData\\Roaming\\uv\\python\\python.exe, [N/A]
+3136, C:\\Windows\\System32\\dwm.exe, [N/A]
+===APPS_OK===
+1
+===PMON===
+# gpu        pid  type    sm    mem    enc    dec    command
+    0      66664     C     0      0      0      0    python
+    0       3136   C+G     2      1      0      0    dwm
+===GPU_PROC_MEM===
+66664,6939.9
+75884,12822719.6
+===MEM===
+{"TotalVisibleMemorySize":67023972,"FreePhysicalMemory":39000000}
+===DISK===
+{"Size":2000000000000,"FreeSpace":800000000000}
+===OLLAMA_PS===
+===OLLAMA_TAGS===
+"""
+        payload = parse_ducasse_probe_output(raw)
+        self.assertIsNotNone(payload)
+        assert payload is not None
+        profile = default_fleet_profiles()["ducasse"]
+        self.assertIn("comfyui", profile.runtimes)
+        self.assertTrue(profile.allow_automatic_spillover)
+        snap, _ = DucasseTelemetryAdapter(profile, lambda: payload).collect_host(
+            datetime(2026, 12, 29, 8, 12, 2, tzinfo=timezone.utc)
+        )
+        self.assertEqual(len(snap.gpu_processes), 1)
+        self.assertEqual(snap.gpu_processes[0].pid, 66664)
+        self.assertAlmostEqual(snap.gpu_processes[0].vram_mib, 6939.9, places=1)
+        self.assertAlmostEqual(snap.desktop_vram_gib, (10312.0 - 6939.9) / 1024.0, places=1)
+        self.assertTrue(snap.human_desktop_active)
+
     def test_machen_strictly_forbids_ssh(self) -> None:
         with self.assertRaises(RuntimeError):
             _run_ssh_command("machen", ["echo", "nope"])

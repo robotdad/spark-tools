@@ -93,9 +93,9 @@ def default_fleet_profiles() -> dict[str, HostProfile]:
             gpu_model="NVIDIA GeForce RTX 4080",
             total_vram_gib=16.0,
             unified_memory=False,
-            runtimes=frozenset({"cuda", "ollama", "python-torch"}),
+            runtimes=frozenset({"cuda", "comfyui", "ollama", "python-torch"}),
             shadow_guard_mode=GuardMode.NONE,
-            allow_automatic_spillover=False,
+            allow_automatic_spillover=True,
             is_workstation=True,
             max_usable_vram_gib=None,
             min_disk_free_gib=100.0,
@@ -498,6 +498,24 @@ Write-Output '===PMON==='
 $pmonOut = & nvidia-smi pmon -c 1 2>$null
 if ($pmonOut) { $pmonOut | ForEach-Object { Write-Output $_ } }
 
+Write-Output '===GPU_PROC_MEM==='
+try {
+  $samples = (Get-Counter '\GPU Process Memory(*)\Dedicated Usage' -ErrorAction SilentlyContinue).CounterSamples
+  if ($samples) {
+    $byPid = @{}
+    foreach ($s in $samples) {
+      if ($s.CookedValue -gt 1048576 -and $s.InstanceName -match 'pid_(\d+)_') {
+        $p = $Matches[1]
+        $mib = [double]$s.CookedValue / 1048576.0
+        if ($byPid.ContainsKey($p)) { $byPid[$p] = $byPid[$p] + $mib } else { $byPid[$p] = $mib }
+      }
+    }
+    foreach ($k in $byPid.Keys) {
+      Write-Output ($k + ',' + [math]::Round($byPid[$k], 1))
+    }
+  }
+} catch {}
+
 Write-Output '===MEM==='
 $os = Get-CimInstance Win32_OperatingSystem | Select-Object TotalVisibleMemorySize,FreePhysicalMemory
 if ($os) { $os | ConvertTo-Json -Compress }
@@ -575,6 +593,23 @@ def parse_ducasse_probe_output(raw_stdout: str) -> DucasseRawPayload | None:
 
     pmon_map = _parse_pmon_types(sections.get("PMON", ""))
 
+    # WDDM per-PID dedicated GPU memory fallback (privacy-minimal: pid,mib only).
+    # Sanity-clamped to (0, gpu_used_mib] to reject occasional WDDM counter wraparound.
+    wddm_pid_mib: dict[int, float] = {}
+    for raw_line in sections.get("GPU_PROC_MEM", "").splitlines():
+        line = raw_line.strip()
+        if not line or "," not in line:
+            continue
+        p_str, m_str = line.split(",", 1)
+        if not p_str.strip().isdigit():
+            continue
+        try:
+            mib = float(m_str.strip())
+        except ValueError:
+            continue
+        if mib > 0.0 and (gpu_used_mib <= 0.0 or mib <= gpu_used_mib * 1.05):
+            wddm_pid_mib[int(p_str.strip())] = mib
+
     compute_rows: list[str] = []
     compute_vram_mib = 0.0
     non_shell_desktop_active = False
@@ -609,9 +644,16 @@ def parse_ducasse_probe_output(raw_stdout: str) -> DucasseRawPayload | None:
                 or exe_name in _WINDOWS_COMPUTE_EXECUTABLES
             )
             if is_compute:
-                compute_rows.append(line)
-                if vram_val is not None and vram_val > 0.0:
-                    compute_vram_mib += vram_val
+                effective_vram = vram_val
+                if effective_vram is None or effective_vram <= 0.0:
+                    wddm_vram = wddm_pid_mib.get(pid)
+                    if wddm_vram is not None and wddm_vram > 0.0:
+                        effective_vram = wddm_vram
+                if effective_vram is not None and effective_vram > 0.0:
+                    compute_rows.append(f"{pid}, {proc_path}, {effective_vram:.1f}")
+                    compute_vram_mib += effective_vram
+                else:
+                    compute_rows.append(line)
             else:
                 if exe_name not in _WINDOWS_SHELL_EXECUTABLES and (
                     sm_pct >= 5 or mem_pct >= 5

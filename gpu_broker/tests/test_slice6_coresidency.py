@@ -340,6 +340,87 @@ class Slice6CoResidencyTests(unittest.TestCase):
         )
         self.assertEqual(plan_idle.host_id, "ducasse")
 
+    def test_real_world_sdxl_interactive_spillover_to_non_idle_ducasse_when_sparks_busy(self) -> None:
+        """Empirical 2026-12-29 case: both Sparks saturated by vLLM, ducasse RTX 4080
+        non-idle desktop (3.49 GiB used, 12.18 GiB free) runs interactive SDXL 768x768
+        (measured 6.58 GiB idle / 6.80 GiB peak delta, 9.03s cold / 4.09s warm)."""
+        self.store.record_sample(
+            workload_id="sdxl-base-1.0",
+            host_id="ducasse",
+            host_arch="windows-rtx",
+            workload_kind="diffusion",
+            compute_class=ComputeClass.DIFFUSION_BURST,
+            idle_gib=6.58,
+            peak_gib=6.80,
+            startup_seconds=9.03,
+        )
+        monad_busy = HostCapacityState(
+            host_id="monad",
+            host_arch="spark-gb10",
+            total_usable_gib=121.69,
+            os_reserve_gib=16.0,
+            capabilities=frozenset({"llm", "comfyui", "image-gen"}),
+            residents=(
+                ResidentAllocation(
+                    workload_id="nemochonk-nano",
+                    host_id="monad",
+                    priority=PriorityTier.P1_INTERACTIVE,
+                    state=ResidentState.ACTIVE,
+                    memory_gib=100.0,
+                ),
+            ),
+        )
+        dyad_busy = HostCapacityState(
+            host_id="dyad",
+            host_arch="spark-gb10",
+            total_usable_gib=121.69,
+            os_reserve_gib=16.0,
+            capabilities=frozenset({"llm", "comfyui", "image-gen"}),
+            residents=(
+                ResidentAllocation(
+                    workload_id="qwen4-35b",
+                    host_id="dyad",
+                    priority=PriorityTier.P1_INTERACTIVE,
+                    state=ResidentState.ACTIVE,
+                    memory_gib=100.0,
+                ),
+            ),
+        )
+        ducasse_non_idle = HostCapacityState(
+            host_id="ducasse",
+            host_arch="windows-rtx",
+            total_usable_gib=12.18,
+            os_reserve_gib=2.0,
+            capabilities=frozenset({"comfyui", "image-gen", "llm-small"}),
+            desktop_busy=True,
+        )
+        plan = plan_coresident_placement(
+            CoResidentRequest(
+                workload_id="sdxl-base-1.0",
+                model_id="sd_xl_base_1.0_0.9vae.safetensors",
+                priority=PriorityTier.P1_INTERACTIVE,
+                required_capabilities=frozenset({"comfyui", "image-gen"}),
+            ),
+            [monad_busy, dyad_busy, ducasse_non_idle],
+            self.store.list_profiles(),
+        )
+        self.assertEqual(plan.action, "launch_coresident")
+        self.assertEqual(plan.host_id, "ducasse")
+        self.assertAlmostEqual(plan.required_memory_gib, 6.80, places=2)
+
+        # P2 batch must still avoid non-idle ducasse!
+        plan_batch = plan_coresident_placement(
+            CoResidentRequest(
+                workload_id="sdxl-base-1.0",
+                model_id="sd_xl_base_1.0_0.9vae.safetensors",
+                priority=PriorityTier.P2_BATCH,
+                required_capabilities=frozenset({"comfyui", "image-gen"}),
+            ),
+            [monad_busy, dyad_busy, ducasse_non_idle],
+            self.store.list_profiles(),
+        )
+        self.assertNotEqual(plan_batch.host_id, "ducasse")
+
     def test_cli_record_sample_and_override_lifecycle(self) -> None:
         rc = cli_main([
             "--db", str(self.db_path),

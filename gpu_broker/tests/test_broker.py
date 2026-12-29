@@ -225,6 +225,97 @@ class TestPeerSymmetryAndConstraints(unittest.TestCase):
         self.assertIn("human_desktop_active", duc_ev.blocking_reasons)
 
 
+    def test_non_idle_ducasse_interactive_spillover_when_sparks_saturated(self) -> None:
+        """Real-world case: Sparks saturated by vLLM, ducasse has active desktop (~3.2 GiB)
+        with ~12.5 GiB free — interactive SDXL fits with 2.0 GiB desktop reserve while
+        background/backfill, oversized interactive, and heavy-desktop workloads stay blocked."""
+        now = BASE_TIME
+        monad_saturated = make_monad(
+            free_vram_gib=12.6,
+            mem_available_gib=12.6,
+            gpu_processes=(
+                GpuProcess(pid=101, name="VLLM::EngineCore", vram_mib=73232.0),
+                GpuProcess(pid=102, name="VLLM::EngineCore", vram_mib=27322.0),
+            ),
+        )
+        dyad_saturated = make_dyad(
+            free_vram_gib=22.7,
+            mem_available_gib=22.7,
+            extra_processes=(
+                GpuProcess(pid=201, name="VLLM::EngineCore", vram_mib=35924.0),
+                GpuProcess(pid=202, name="VLLM::EngineCore", vram_mib=30297.0),
+            ),
+        )
+        ducasse_non_idle = make_ducasse(
+            free_vram_gib=12.5,
+            human_desktop_active=True,
+            desktop_vram_gib=3.2,
+            runtimes=frozenset({"cuda", "comfyui", "ollama", "python-torch"}),
+        )
+
+        # 1. Interactive SDXL (~9.5 GiB) fits cleanly inside 12.5 - 2.0 = 10.5 GiB usable!
+        sdxl_req = PlacementRequest(
+            requester="shadow-cauldron:marc",
+            workload_class=WorkloadClass.INTERACTIVE,
+            workload_type=WorkloadType.IMAGE_GEN,
+            runtime="comfyui",
+            model_id="sdxl-base",
+            est_vram_gib=9.5,
+            shadow_guard_sensitive=True,
+            interactive_no_silent_queue=True,
+            allow_overflow_hosts=True,
+        )
+        d_fit = evaluate_placement(
+            sdxl_req, [monad_saturated, dyad_saturated, ducasse_non_idle], [], now
+        )
+        self.assertEqual(d_fit.decision, DecisionKind.PLACE)
+        self.assertEqual(d_fit.recommended_host, "ducasse")
+        duc_ev = next(e for e in d_fit.evaluations if e.host_id == "ducasse")
+        self.assertAlmostEqual(duc_ev.effective_free_gib or 0.0, 10.5, places=1)
+        self.assertIn("interactive_non_idle_desktop_reserve_gib:2.0", duc_ev.notes)
+
+        # 2. Oversized interactive job (11.0 GiB > 10.5 GiB post-reserve) is refused cleanly.
+        oversize_req = PlacementRequest(
+            requester="shadow-cauldron:marc",
+            workload_class=WorkloadClass.INTERACTIVE,
+            workload_type=WorkloadType.IMAGE_GEN,
+            runtime="comfyui",
+            model_id="flux-nf4",
+            est_vram_gib=11.0,
+            shadow_guard_sensitive=True,
+            interactive_no_silent_queue=True,
+            allow_overflow_hosts=True,
+        )
+        d_over = evaluate_placement(
+            oversize_req, [monad_saturated, dyad_saturated, ducasse_non_idle], [], now
+        )
+        self.assertEqual(d_over.decision, DecisionKind.TEMPORARILY_UNAVAILABLE)
+        duc_over = next(e for e in d_over.evaluations if e.host_id == "ducasse")
+        self.assertIn("insufficient_vram_headroom", duc_over.blocking_reasons)
+
+        # 3. Heavy desktop GPU workload (e.g. Blender/game >= 5.0 GiB) blocks even interactive.
+        ducasse_heavy_desktop = make_ducasse(
+            free_vram_gib=10.0,
+            human_desktop_active=True,
+            desktop_vram_gib=5.5,
+            runtimes=frozenset({"cuda", "comfyui", "ollama", "python-torch"}),
+        )
+        d_heavy = evaluate_placement(
+            sdxl_req, [monad_saturated, dyad_saturated, ducasse_heavy_desktop], [], now
+        )
+        self.assertEqual(d_heavy.decision, DecisionKind.TEMPORARILY_UNAVAILABLE)
+        duc_heavy = next(e for e in d_heavy.evaluations if e.host_id == "ducasse")
+        self.assertIn("human_desktop_active", duc_heavy.blocking_reasons)
+
+        # 4. When a Spark IS free, the Spark still outscores non-idle ducasse.
+        dyad_free = make_dyad(free_vram_gib=95.0, mem_available_gib=95.0)
+        d_spark = evaluate_placement(
+            sdxl_req, [monad_saturated, dyad_free, ducasse_non_idle], [], now
+        )
+        self.assertEqual(d_spark.decision, DecisionKind.PLACE)
+        self.assertEqual(d_spark.recommended_host, "dyad")
+
+
 class TestMachenZeroSshAndReadinessPolicy(unittest.TestCase):
     def test_reach_liveness_alone_never_allows_automatic_or_targeted_placement(self) -> None:
         """Reach liveness without GPU/memory telemetry is insufficient for placement."""
