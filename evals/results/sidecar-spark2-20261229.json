@@ -3,8 +3,8 @@
   "timestamp_utc": "2026-12-29T10:08:57.566529+00:00",
   "results": [
     {
-      "label": "qwen4-35b (dyad)",
-      "endpoint": "http://dyad:8001/v1",
+      "label": "qwen4-35b (spark-2)",
+      "endpoint": "http://spark-2:8001/v1",
       "model": "qwen4-35b",
       "reasoning_effort": null,
       "passed": 6,
@@ -66,7 +66,7 @@
     },
     {
       "label": "inkling-2-mini (none)",
-      "endpoint": "http://dyad:8002/v1",
+      "endpoint": "http://spark-2:8002/v1",
       "model": "inkling-2-mini",
       "reasoning_effort": "none",
       "passed": 6,
@@ -128,7 +128,7 @@
     },
     {
       "label": "inkling-2-mini (low)",
-      "endpoint": "http://dyad:8002/v1",
+      "endpoint": "http://spark-2:8002/v1",
       "model": "inkling-2-mini",
       "reasoning_effort": "low",
       "passed": 6,
@@ -190,7 +190,7 @@
     },
     {
       "label": "inkling-2-mini (high)",
-      "endpoint": "http://dyad:8002/v1",
+      "endpoint": "http://spark-2:8002/v1",
       "model": "inkling-2-mini",
       "reasoning_effort": "high",
       "passed": 6,

@@ -7,15 +7,15 @@
     "memory_bandwidth_gb_s": 273,
     "vllm_container_image": "vllm/vllm-openai:nightly",
     "hosts": {
-      "dyad": {
-        "host": "dyad",
+      "spark-2": {
+        "host": "spark-2",
         "models": [
           "qwen4-35b:8001",
           "inkling-2-mini:8002"
         ]
       },
-      "monad": {
-        "host": "monad",
+      "spark-1": {
+        "host": "spark-1",
         "models": [
           "nemochonk-nano:8001",
           "muse-glimmer-1.5:8002"
@@ -24,7 +24,7 @@
     },
     "monitoring": {
       "grafana_url": "grafana://spark-vllm-fleet",
-      "prometheus_host": "ambrose (127.0.0.1:9090)"
+      "prometheus_host": "control-plane (127.0.0.1:9090)"
     }
   },
   "eval_suites": {
@@ -36,8 +36,8 @@
       "rank": 1,
       "model": "qwen4-35b",
       "hf_id": "RedHatAI/Qwen4-35B-A3B-NVFP4",
-      "endpoint": "http://dyad:8001/v1",
-      "endpoint": "http://dyad:8001/v1",
+      "endpoint": "http://spark-2:8001/v1",
+      "endpoint": "http://spark-2:8001/v1",
       "context_length": 65536,
       "gpu_memory_utilization": 0.48,
       "vram_observed_mib": 35924,
@@ -340,8 +340,8 @@
       "rank": 2,
       "model": "nemochonk-nano",
       "hf_id": "mistralai/NemoChonk-Nano-95B-A7B-Preview",
-      "endpoint": "http://monad:8001/v1",
-      "endpoint": "http://monad:8001/v1",
+      "endpoint": "http://spark-1:8001/v1",
+      "endpoint": "http://spark-1:8001/v1",
       "context_length": 65536,
       "gpu_memory_utilization": 0.6,
       "vision": true,
@@ -628,8 +628,8 @@
       "rank": 3,
       "model": "muse-glimmer-1.5",
       "hf_id": "meta-models/Muse-Glimmer-1.5-30B-NVFP4",
-      "endpoint": "http://monad:8002/v1",
-      "endpoint": "http://monad:8002/v1",
+      "endpoint": "http://spark-1:8002/v1",
+      "endpoint": "http://spark-1:8002/v1",
       "context_length": 65536,
       "gpu_memory_utilization": 0.24,
       "vision": true,
@@ -779,8 +779,8 @@
       "rank": 4,
       "model": "inkling-2-mini",
       "hf_id": "thinkingmachines/Inkling-2-Mini",
-      "endpoint": "http://dyad:8002/v1",
-      "endpoint": "http://dyad:8002/v1",
+      "endpoint": "http://spark-2:8002/v1",
+      "endpoint": "http://spark-2:8002/v1",
       "context_length": 65536,
       "gpu_memory_utilization": 0.25,
       "vram_observed_mib": 30297,

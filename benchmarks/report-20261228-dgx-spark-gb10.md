@@ -1,7 +1,7 @@
 # DGX Spark (GB10) Small-Model Tool-Calling & Smart-Tool Benchmark Report
 
 **Date:** 2026-12-28  
-**Hardware:** 2× NVIDIA DGX Spark (GB10 Grace Blackwell, 128 GiB unified memory, 273 GB/s bandwidth each) — `dyad` and `monad`  
+**Hardware:** 2× NVIDIA DGX Spark (GB10 Grace Blackwell, 128 GiB unified memory, 273 GB/s bandwidth each) — `spark-2` and `spark-1`  
 **Runtime:** `vllm/vllm-openai:nightly` (`max_model_len=65536`, auto tool choice + native reasoning parsers enabled on all four endpoints)  
 **Telemetry:** Live Prometheus + Grafana dashboard at Prometheus + Grafana (`spark-vllm-fleet` dashboard)  
 **Machine-readable summary:** `benchmarks/rankings.json`
@@ -12,11 +12,11 @@
 
 | Model | Endpoint | HuggingFace Checkpoint | Suite A (Agent) | Suite S (Smart Tool) | Total | Median Decode | Median Reasoning Frac | Eval Wall | Tier / Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| `qwen4-35b (typed schema)` | `dyad:8001` | `RedHatAI/Qwen4-35B-A3B-NVFP4` | **7/7** | **5/6** | **12/13** | 85.42 tok/s (peak 100.72) | 0.401 | 54.8s | **#1 Primary default.** Fastest by 2–5.5×; only model to pass `S02` continuity critic. |
-| `qwen4-35b (permissive)` | `dyad:8001` | `RedHatAI/Qwen4-35B-A3B-NVFP4` | **7/7** | **2/6** | **9/13** | 86.33 tok/s (peak 101.15) | 0.337 | 56.6s | Degraded solely by `twice-told` empty `properties` schema + `qwen4` XML parser. |
-| `nemochonk-nano (4k)` | `monad:8001` | `mistralai/NemoChonk-Nano-95B-A7B-Preview` | **7/7** | **5/6** | **12/13** | 30.94 tok/s (peak 38.81) | 0.811 | 445.2s | **#2 Workhorse fallback.** Works even under `PERMISSIVE_SCHEMA` (`max_tokens>=4096`). |
-| `muse-glimmer-1.5 (4k)` | `monad:8002` | `meta-models/Muse-Glimmer-1.5-30B-NVFP4` | **7/7** | **5/6** | **12/13** | 14.86 tok/s (peak 15.31) | 0.608 | 824.5s | **#3 Batch/offline.** Matches top accuracy; bandwidth-bound at ~15 tok/s. |
-| `inkling-2-mini (4k)` | `dyad:8002` | `thinkingmachines/Inkling-2-Mini` | **5/7** | **4/6** | **9/13** | 39.34 tok/s (peak 40.53) | 0.563 | 371.3s | **#4 Experimental/drafting.** Weakest agent reliability; loops on `S02` & `S05`. |
+| `qwen4-35b (typed schema)` | `spark-2:8001` | `RedHatAI/Qwen4-35B-A3B-NVFP4` | **7/7** | **5/6** | **12/13** | 85.42 tok/s (peak 100.72) | 0.401 | 54.8s | **#1 Primary default.** Fastest by 2–5.5×; only model to pass `S02` continuity critic. |
+| `qwen4-35b (permissive)` | `spark-2:8001` | `RedHatAI/Qwen4-35B-A3B-NVFP4` | **7/7** | **2/6** | **9/13** | 86.33 tok/s (peak 101.15) | 0.337 | 56.6s | Degraded solely by `twice-told` empty `properties` schema + `qwen4` XML parser. |
+| `nemochonk-nano (4k)` | `spark-1:8001` | `mistralai/NemoChonk-Nano-95B-A7B-Preview` | **7/7** | **5/6** | **12/13** | 30.94 tok/s (peak 38.81) | 0.811 | 445.2s | **#2 Workhorse fallback.** Works even under `PERMISSIVE_SCHEMA` (`max_tokens>=4096`). |
+| `muse-glimmer-1.5 (4k)` | `spark-1:8002` | `meta-models/Muse-Glimmer-1.5-30B-NVFP4` | **7/7** | **5/6** | **12/13** | 14.86 tok/s (peak 15.31) | 0.608 | 824.5s | **#3 Batch/offline.** Matches top accuracy; bandwidth-bound at ~15 tok/s. |
+| `inkling-2-mini (4k)` | `spark-2:8002` | `thinkingmachines/Inkling-2-Mini` | **5/7** | **4/6** | **9/13** | 39.34 tok/s (peak 40.53) | 0.563 | 371.3s | **#4 Experimental/drafting.** Weakest agent reliability; loops on `S02` & `S05`. |
 
 ---
 
@@ -69,7 +69,7 @@
 ```bash
 # Example: qwen4-35b with typed submit_answer schema
 python3 /home/robotdad/spark-tools/evals/run_eval.py \
-  --model qwen4-35b --base-url http://dyad:8001/v1 --host dyad --port 8001 \
+  --model qwen4-35b --base-url http://spark-2:8001/v1 --host spark-2 --port 8001 \
   --submit-schema typed --smart-max-tokens 4096 \
   --run-id spark-eval-repro \
   --output /home/robotdad/spark-tools/evals/results/repro-qwen4.jsonl

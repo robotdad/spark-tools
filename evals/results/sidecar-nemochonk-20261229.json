@@ -3,7 +3,7 @@
   "timestamp_utc": "2026-12-29T20:39:52.664702+00:00",
   "results": [
     {
-      "label": "nemochonk-nano (monad) (default)",
+      "label": "nemochonk-nano (spark-1) (default)",
       "endpoint": "http://127.0.0.1:8001/v1",
       "model": "nemochonk-nano",
       "reasoning_effort": null,

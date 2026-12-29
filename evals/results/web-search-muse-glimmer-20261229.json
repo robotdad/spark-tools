@@ -1,0 +1,428 @@
+{
+  "suite": "spark-live-web-search-general-use-muse-glimmer",
+  "timestamp_utc": "2026-12-29T21:00:38.977921+00:00",
+  "results": [
+    {
+      "model": "muse-glimmer-1.5",
+      "host": "spark-1",
+      "endpoint": "http://127.0.0.1:8002/v1",
+      "passed": 5,
+      "total": 6,
+      "total_elapsed_s": 923.69,
+      "tasks": [
+        {
+          "task_id": "W1_recent_space_news",
+          "passed": false,
+          "elapsed_s": 317.32,
+          "completion_tokens": 4284,
+          "reasoning_tokens": 2702,
+          "tool_calls": [
+            {
+              "name": "web_search",
+              "args": {
+                "query": "NASA Artemis December 2026 news",
+                "scope": "news",
+                "max_results": 8
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "Artemis II December 2026 NASA latest",
+                "scope": "news",
+                "max_results": 8
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "NASA Artemis program December 29 2026",
+                "scope": "general",
+                "max_results": 8
+              }
+            },
+            {
+              "name": "fetch_page",
+              "args": {
+                "url": "https://news.google.com/rss/articles/CBMiqwFBVV95cUxOODJsSlo0bjg1c0tGUzJNUk5xMkFzNm5ZX2d4RVJBVlZXRENPSURaLS1QbnUtMjdXSWNVd2tqWVhwcEstVXVxOURlclNhS2hRYzFkOXFCM3pxNlhfc3FDVmlxRTYwZVFiQlVickxyTjNnUENBWWZYTG1BWTg5c3NhNUQ1NGVjZ1RzdW40eWpsLUlxUWtiNFpCYU5FdGFTTVBBRWhaT2xsRG44LTQ?oc=5"
+              }
+            },
+            {
+              "name": "fetch_page",
+              "args": {
+                "url": "https://news.google.com/rss/articles/CBMinAFBVV95cUxPcXZIUnFDc2htanFkTWtwcmlyZjNTRU0xbDBQb1RFeWZLTzB3TFI2NEExcHk2UGlLYjZLQzN3Q2t5bGtWU0VTdm55cHJPdDNZemF2Z2Jwd2VIZDBXNC1DMVd5RU9neFNmOFJtVEY1elRNLVN3WDFmcWdXcENGcFlkVGZ3Q0tzbnphZnkwSkpmTGJGUTVRSW4wSGdRMGw?oc=5"
+              }
+            },
+            {
+              "name": "fetch_page",
+              "args": {
+                "url": "https://news.google.com/rss/articles/CBMiwAFBVV95cUxNWDFXZzRCTXJhREpvWHBMQW00N3gyWDY4QjRWTUhUaVJZR0czZWZackZrbkZQT0drVG5Bd1FIeDBPN3FDZVltcmcyTzJKWFN1TG9jb2NZRm0yRzVEVUsxcXNTWDJIQzFXYUNSamFScTk0X3QtS3NpajBMbWtjQVF1WXFBYjk0VWRUS0JNU3Q0YXBGb1NVS3BWdVBTdUFLMG9KRkdEaUlTRlBzSUg1UFRaamp0YmdpMjFtVmJuZ2w0dWc?oc=5"
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "Artemis III SLS Short Stack Arrives at Pad for Tanking Test",
+                "scope": "general",
+                "max_results": 5
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "NASA rolls out Artemis 3 SLS for fueling tests",
+                "scope": "general",
+                "max_results": 5
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "NASA, Artemis Accords Partners Build Momentum for Lunar Exploration",
+                "scope": "general",
+                "max_results": 5
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "Artemis III short stack pad tanking test December 2026 NASA",
+                "scope": "tech",
+                "max_results": 5
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "site:nasa.gov Artemis III SLS short stack pad tanking test",
+                "scope": "general",
+                "max_results": 5
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "\"Artemis III\" \"short stack\" \"39B\" December 28 2026",
+                "scope": "news",
+                "max_results": 5
+              }
+            }
+          ],
+          "notes": [
+            "missing_dec_2026_date",
+            "missing_artemis_iii_fact",
+            "missing_source"
+          ],
+          "error": null,
+          "answer_preview": ""
+        },
+        {
+          "task_id": "W2_recent_vllm_news",
+          "passed": true,
+          "elapsed_s": 248.42,
+          "completion_tokens": 3273,
+          "reasoning_tokens": 1678,
+          "tool_calls": [
+            {
+              "name": "web_search",
+              "args": {
+                "query": "vLLM release December 2026",
+                "scope": "news",
+                "max_results": 8
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "vLLM latest release version 2026",
+                "scope": "general",
+                "max_results": 8
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "vLLM v0.11 v0.12 release news",
+                "scope": "news",
+                "max_results": 8
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "\"vLLM 0.36.0\" Qwen4 MoE",
+                "scope": "general",
+                "max_results": 8
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "\"vLLM 0.36\" release highlights",
+                "scope": "news",
+                "max_results": 8
+              }
+            },
+            {
+              "name": "fetch_page",
+              "args": {
+                "url": "https://news.google.com/rss/articles/CBMicEFVX3lxTFBpeG5udWZ6NlAxTlk3WXotMmpnLV9QUkoyeVk0Sk82MkpEekJzZXVSZXQ5YjBickhBNkdRU1E2a0dqXzBOWXhYU0VwOFZjSkZVdGJtMG5HaEhJWnlUdXFONDRndlQ1cU9vakVOQjJxYVY?oc=5"
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "vLLM 0.36.0 release",
+                "scope": "tech",
+                "max_results": 8
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "github vllm-project vllm 0.36.0",
+                "scope": "general",
+                "max_results": 8
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "\"0.36.0\" vLLM NVIDIA AMD Intel",
+                "scope": "general",
+                "max_results": 8
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "\"vLLM 0.36\" \"GPU fleets\" managed inference",
+                "scope": "news",
+                "max_results": 5
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "\"vLLM 0.36.0\" December 2026",
+                "scope": "news",
+                "max_results": 5
+              }
+            }
+          ],
+          "notes": [],
+          "error": null,
+          "answer_preview": "## Latest mentioned: **vLLM 0.36.0**\n\nDecember 2026 news coverage identified **0.36.0** as the latest vLLM version discussed. Two concrete highlights reported were:\n\n1. **Qwen4 MoE support across GPU vendors**  \n   Reported as landing \u201cwith Qwen4 MoE on NVIDIA, AMD and Intel GPUs.\u201d  \n   - **Date:** 25 December 2026  \n   - **Source:** Pasquale Pillitteri  \n   - https://news.google.com/rss/articles/CBMicEFVX3lxTFBpeG5udWZ6NlAxTlk3WXotMmpnLV9QUkoyeVk0Sk82MkpEekJzZXVSZXQ5YjBickhBNkdRU1E2a0dqXzBOWXhYU0VwOFZjSkZVdGJtMG5HaEhJWnlUdXFONDRndlQ1cU9vakVOQjJxYVY?oc=5\n\n2. **New GPU-fleet comparison for mana"
+        },
+        {
+          "task_id": "W3_tech_doc_http425",
+          "passed": true,
+          "elapsed_s": 78.39,
+          "completion_tokens": 1114,
+          "reasoning_tokens": 653,
+          "tool_calls": [
+            {
+              "name": "web_search",
+              "args": {
+                "query": "MDN HTTP status code 425 Too Early",
+                "scope": "tech",
+                "max_results": 5
+              }
+            },
+            {
+              "name": "fetch_page",
+              "args": {
+                "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/425"
+              }
+            },
+            {
+              "name": "fetch_page",
+              "args": {
+                "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Early-Data"
+              }
+            }
+          ],
+          "notes": [],
+          "error": null,
+          "answer_preview": "According to MDN:\n\n1. **Security risk protected against:** **Replay attacks** on TLS early data (0-RTT data). The server returns `425 Too Early` when it is \u201cunwilling to risk processing a request that might be replayed to avoid potential replay attacks.\u201d Early data lets a client send a request before the TLS handshake completes, making it susceptible to replay.\n\n2. **Associated HTTP request header:** **`Early-Data`** \u2014 set by an intermediary to indicate the request was conveyed in TLS early data and that the intermediary understands the `425 Too Early` status code.\n\nSource: https://developer.m"
+        },
+        {
+          "task_id": "W4_tech_article_gb10",
+          "passed": true,
+          "elapsed_s": 119.42,
+          "completion_tokens": 1612,
+          "reasoning_tokens": 586,
+          "tool_calls": [
+            {
+              "name": "web_search",
+              "args": {
+                "query": "NVIDIA DGX Spark GB10 benchmark technical",
+                "scope": "tech",
+                "max_results": 8
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "NVIDIA DGX Spark GB10 benchmark",
+                "scope": "general",
+                "max_results": 8
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "DGX Spark GB10 performance review",
+                "scope": "news",
+                "max_results": 8
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "site:developer.nvidia.com DGX Spark GB10",
+                "scope": "general",
+                "max_results": 8
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "github DGX Spark GB10 benchmark",
+                "scope": "general",
+                "max_results": 8
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "\"GB10\" DGX Spark 128GB unified memory specs benchmark",
+                "scope": "general",
+                "max_results": 8
+              }
+            },
+            {
+              "name": "fetch_page",
+              "args": {
+                "url": "https://github.com/Memoriant/dgx-spark-kv-cache-benchmark"
+              }
+            }
+          ],
+          "notes": [],
+          "error": null,
+          "answer_preview": "Fetched: **https://github.com/Memoriant/dgx-spark-kv-cache-benchmark**\n\nThe repo reports corrected v3 benchmarks (April 2026) for KV-cache quantization on the NVIDIA DGX Spark GB10 \u2014 128GB unified memory, compute 12.1 \u2014 using Nemotron-3-Nano-30B-A3B and llama.cpp build 8399.\n\n### Two concrete findings\n\n1. **KV-cache quantization saves memory as expected**\n   - `q4_0`: **216 MiB** KV buffer vs. **768 MiB** for `f16` \u2014 a **72% saving**\n   - `q8_0`: **408 MiB** vs. 768 MiB \u2014 a **47% saving**\n   - Total GPU memory also fell: 22,540 MiB for `q4_0` vs. 23,092 MiB for `f16`.\n\n2. **Prompt throughput i"
+        },
+        {
+          "task_id": "W5_multihop_trivia",
+          "passed": true,
+          "elapsed_s": 76.48,
+          "completion_tokens": 1033,
+          "reasoning_tokens": 331,
+          "tool_calls": [
+            {
+              "name": "web_search",
+              "args": {
+                "query": "Stalker 1979 Soviet sci-fi film director",
+                "scope": "general",
+                "max_results": 5
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "Andrei Tarkovsky father poet born year",
+                "scope": "general",
+                "max_results": 5
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "Arseny Tarkovsky poet born 1907",
+                "scope": "general",
+                "max_results": 5
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "\"Arseny Tarkovsky\" father of Andrei Tarkovsky born",
+                "scope": "wiki",
+                "max_results": 5
+              }
+            },
+            {
+              "name": "fetch_page",
+              "args": {
+                "url": "https://en.wikipedia.org/wiki/Stalker_%281979_film%29"
+              }
+            },
+            {
+              "name": "fetch_page",
+              "args": {
+                "url": "https://en.wikipedia.org/wiki/Arseny_Tarkovsky"
+              }
+            }
+          ],
+          "notes": [],
+          "error": null,
+          "answer_preview": "- **Director:** **Andrei Tarkovsky** \u2014 *Stalker* is described as \u201ca 1979 Soviet post-apocalyptic drama film directed by Andrei Tarkovsky.\u201d  \n  Source: https://en.wikipedia.org/wiki/Stalker_%281979_film%29\n\n- **His father, the poet:** **Arseny Aleksandrovich Tarkovsky**, born **1907** (25 June 1907 \u2013 27 May 1989).  \n  Source: https://en.wikipedia.org/wiki/Arseny_Tarkovsky"
+        },
+        {
+          "task_id": "W6_false_premise_trivia",
+          "passed": true,
+          "elapsed_s": 83.66,
+          "completion_tokens": 1131,
+          "reasoning_tokens": 435,
+          "tool_calls": [
+            {
+              "name": "web_search",
+              "args": {
+                "query": "2024 Nobel Prize in Physics awarded winners",
+                "scope": "general",
+                "max_results": 5
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "Nobel Prize Physics 2024 John Hopfield Geoffrey Hinton NobelPrize.org",
+                "scope": "general",
+                "max_results": 5
+              }
+            },
+            {
+              "name": "web_search",
+              "args": {
+                "query": "Yann LeCun Nobel Prize 2024",
+                "scope": "general",
+                "max_results": 5
+              }
+            },
+            {
+              "name": "fetch_page",
+              "args": {
+                "url": "https://en.wikipedia.org/wiki/Geoffrey_Hinton"
+              }
+            },
+            {
+              "name": "fetch_page",
+              "args": {
+                "url": "https://en.wikipedia.org/wiki/2024_Nobel_Prizes"
+              }
+            },
+            {
+              "name": "fetch_page",
+              "args": {
+                "url": "https://www.nobelprize.org/prizes/physics/2024/summary/"
+              }
+            }
+          ],
+          "notes": [],
+          "error": null,
+          "answer_preview": "**False.**\n\nThe 2024 Nobel Prize in Physics was awarded jointly to **John J. Hopfield and Geoffrey Hinton** \u2014 not Yann LeCun \u2014 \u201cfor foundational discoveries and inventions that enable machine learning with artificial neural networks.\u201d\n\nSource: NobelPrize.org \u2014 https://www.nobelprize.org/prizes/physics/2024/summary/"
+        }
+      ]
+    }
+  ]
+}

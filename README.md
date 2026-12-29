@@ -1,170 +1,69 @@
 # spark-tools
 
-A small collection of scripts I use to poke at NVIDIA DGX Spark nodes.
+A reference toolkit, evaluation suite, GPU fleet broker, and telemetry stack for running local AI workloads across **NVIDIA DGX Spark (GB10)** nodes alongside heterogeneous workstation hardware (Apple Silicon M4 Max + discrete-GPU desktops).
 
-This includes utilities for running LLM inference on DGX Spark hardware using both [TensorRT-LLM](https://github.com/NVIDIA/TensorRT-LLM) (multi-node clusters) and [vLLM](https://github.com/vllm-project/vllm) (single-node inference with multimodal support).
+> **Note on evolution:** This repository began as a small collection of vLLM and TensorRT-LLM helper scripts for a two-node DGX Spark setup. Over time it evolved into a broader home-lab inference fleet reference — covering multi-suite model evaluations, memory-aware workload co-residency and preemption, zero-SSH macOS readiness gating, and unified LLM + image/video memory telemetry. It is kept public primarily as working material that other people (and their agents) can study and adapt when building their own bespoke local-AI fleet.
 
-## Layout
+## Real-World Workload Context
+
+Several of the evaluation suites and placement decisions in this repo were built directly around real downstream workloads from two public repositories:
+
+- **[`robotdad/shadow-cauldron`](https://github.com/robotdad/shadow-cauldron)** — Visual / SVG spatial geometry generation and image-generation workflows (basis for `evals/run_cauldron_geometry_eval.py` and the `basin-02` creative comparisons).
+- **[`robotdad/amplifier-smart-tool-twice-told`](https://github.com/robotdad/amplifier-smart-tool-twice-told)** — Structured-output and local sidecar agent workflows (basis for `evals/run_sidecar_eval.py` and tool-calling / schema adherence checks).
+
+## Repository Layout
 
 ```text
 spark-tools/
   README.md          # this file
-
-  trtllm/            # TensorRT-LLM cluster helpers (multi-node)
-    README.md
-    trtllm-container.sh
-    trtllm-download.sh
-    cluster-download.sh
-    trtllm-model-status.sh
-    trtllm-serve.sh
-    trtllm-validate.sh
-    trtllm-bench.sh
-    trtllm-stop.sh
-
-  vllm/              # vLLM single-node helpers (multimodal/vision)
-    README.md
-    vllm-serve.sh
-    vllm-stop.sh
-    vllm-validate.sh
-    vllm-test.py
+  benchmarks/        # consolidated fleet benchmark reports & rankings (Spark GB10 vs M4 Max vs RTX 4080)
+  evals/             # reproducible eval harnesses (core tool-calling, spatial SVG geometry, web search, sidecar) + results
+  gpu_broker/        # stdlib-only Fleet GPU Broker (leases, telemetry adapters, preemption, co-residency planning, MCP)
+  telemetry/         # stdlib-only Prometheus exporters for Spark GB10 + zero-SSH macOS/desktop LLM & image/video memory
+  vllm/              # single-node vLLM container helpers
+  trtllm/            # multi-node TensorRT-LLM cluster helpers
+  proxy/             # lightweight OpenAI-compatible routing proxy
+  profiles/          # per-model serving profiles
+  bin/ & config/     # legacy node lifecycle scripts & example env templates
 ```
 
-## Tool Selection Guide
+## Anonymized Fleet Conventions
 
-### Use TensorRT-LLM (`trtllm/`) when:
-- Running **multi-node** inference (tensor parallelism across 2+ DGX Sparks)
-- Need absolute minimum latency for production workloads
-- Working with very large models (200B+ parameters)
-- Have existing TensorRT-LLM setup/infrastructure
+Going forward, benchmark reports, eval artifacts, documentation, and telemetry templates use generic hardware-role names instead of private hostnames or tailnet addresses:
 
-### Use vLLM (`vllm/`) when:
-- Running **single-node** inference
-- Need **multimodal/vision** capabilities (image analysis)
-- Want OpenAI-compatible API out of the box
-- Need to experiment with different models quickly
-- Prefer higher throughput over absolute minimum latency
+| Role Label | Hardware Class | Typical Role |
+|---|---|---|
+| `spark-1` | NVIDIA DGX Spark (GB10, 128 GiB unified) | Image/video diffusion (`ideogram-4.6`, `ltx-2.5`, `minimax-h3`, ComfyUI) + heavy batch / burst LLM |
+| `spark-2` | NVIDIA DGX Spark (GB10, 128 GiB unified) | 24/7 always-on local LLM serving (`vLLM`) |
+| `mac-m4max` | Apple M4 Max (128 GiB unified, `oMLX`) | Fast interactive LLM serving when docked on AC + home LAN (`60–64 GiB` MLX ceiling) |
+| `win-4080` | Windows Desktop (RTX 4080 16 GiB) | Local workstation / Ollama spillover when idle |
+| `control-plane` | Raspberry Pi 4 (always-on) | Prometheus, Grafana, Frontdoor reverse proxy, agent host |
 
-## Quick Start Examples
+*(Legacy scripts under `bin/` and older `gpu_broker/` fixtures may still carry original default host labels; override them via environment variables such as `SPARK_PRIMARY_HOST`, `SPARK_SECONDARY_HOST`, `MAC_READINESS_URL`, and `EXPORTER_HOST_LABEL`.)*
 
-### vLLM (Vision Model)
+## Highlights to Explore
+
+- **DGX Spark GB10 vs. Apple M4 Max vs. RTX 4080 Report:** [`benchmarks/report-20261229-fleet-eval.md`](benchmarks/report-20261229-fleet-eval.md) — Complete 4-model × 4-suite matrix covering core tool-calling, `shadow-cauldron` spatial geometry, live web search, and `twice-told` sidecar tasks, plus `oMLX` headroom and unified-memory bandwidth takeaways.
+- **Eval Harnesses:** [`evals/README.md`](evals/README.md) — Run any suite against an OpenAI-compatible vLLM, oMLX, or Ollama endpoint.
+- **Fleet GPU Broker:** [`gpu_broker/README.md`](gpu_broker/README.md) — Lease ledger, fail-closed host telemetry adapters (including zero-SSH macOS HTTP readiness), co-residency modeling, and MCP tools (`72` unit tests).
+- **LLM + Image/Video Memory Telemetry:** [`telemetry/README.md`](telemetry/README.md) — Track exact active LLM, image, and video models alongside live RSS/VRAM, peak memory, and completed render receipts in Prometheus/Grafana.
+
+## Quick Start
+
+### Run the Broker Test Suite
+```bash
+pytest gpu_broker/tests
+```
+
+### Run an Eval Against Any OpenAI-Compatible Endpoint
+```bash
+python3 evals/run_eval.py --base-url http://127.0.0.1:8001/v1 --model qwen4-35b
+python3 evals/run_sidecar_eval.py --target custom --label "my-node" --base-url http://127.0.0.1:8001/v1 --model inkling-2-mini
+```
+
+### Single-Node vLLM Serving
 ```bash
 export PATH="$HOME/spark-tools/vllm:$PATH"
-docker pull nvcr.io/nvidia/vllm:25.09-py3
 vllm-serve.sh
 vllm-validate.sh
-vllm-test.py photo.jpg
 ```
-
-### TensorRT-LLM (Multi-Node)
-```bash
-export PATH="$HOME/spark-tools/trtllm:$PATH"
-export HF_TOKEN=hf_...
-trtllm-new-model.sh nvidia/Qwen3-235B-A22B-FP4 8355 2
-trtllm-model-status.sh nvidia/Qwen3-235B-A22B-FP4
-trtllm-serve.sh nvidia/Qwen3-235B-A22B-FP4 8355 2
-```
-
-## TensorRT-LLM Setup (Multi-Node)
-
-These scripts are written around a two-node DGX Spark setup, but are configurable:
-
-- Two Spark nodes:
-  - **Primary node** (Swarm manager) – defaults to the local hostname
-  - **Secondary node** (Swarm worker) – defaults to `dyad`
-
-- Hostnames:
-  - By default, the scripts assume:
-    - `PRIMARY_HOST = $(hostname)`
-    - `SECONDARY_HOST = dyad`
-  - You can override this via environment variables:
-    - `export SPARK_PRIMARY_HOST=<your-primary-host>`
-    - `export SPARK_SECONDARY_HOST=<your-secondary-host>`
-
-- Layout on each node:
-  - Scripts live in: `~/spark-tools/trtllm`
-  - (Recommended) add to your PATH on **both** nodes:
-    - `export PATH="$HOME/spark-tools/trtllm:$PATH"`
-
-- Docker / Swarm expectations:
-  - Docker Swarm configured with a TRT-LLM multinode stack:
-    - Stack name: `trtllm-multinode`
-    - Service name: `trtllm`
-  - The TRT-LLM service is the one running the container we exec into.
-
-- Connectivity:
-  - Passwordless SSH from **primary → secondary** is required
-    - e.g. from `$SPARK_PRIMARY_HOST` you can run:
-      - `ssh $SPARK_SECONDARY_HOST hostname`
-
-- Hugging Face auth:
-  - `HF_TOKEN` must be exported in your shell on **both** nodes:
-    - `export HF_TOKEN=hf_...`
-  - The download scripts pass this into the TRT-LLM container.
-
-If your topology is different (more nodes, different hostnames, different stack name), you can still use these scripts as a starting point — just update the host env vars, stack name, and paths to match your environment.
-
-## Documentation
-
-For detailed documentation on each tool:
-
-- **TensorRT-LLM**: See [`trtllm/README.md`](trtllm/README.md)
-- **vLLM**: See [`vllm/README.md`](vllm/README.md)
-
-## Split node operations
-
-In split topology, `spark-tools` is the operator control plane for either
-configured hostname. The canonical service is `spark-vllm-standalone`.
-
-```bash
-spark-set-model nvidia/Qwen3-14B-FP4 --node monad --ctx 131072
-spark-set-model Qwen/Qwen3.6-35B-A3B-FP8 --node dyad --served qwen36
-spark-serve --node dyad
-spark-check --node dyad --json
-spark-stop --node monad
-```
-
-`spark-set-model --node` validates topology, profile, and the target cache
-before writing. It creates a sortable backup/manifest, atomically replaces the
-target's durable `node.env.<host>` and active `node.env`, and restarts only the
-target. Use the printed command to roll back:
-
-```bash
-spark-set-model --rollback 20260804T120000Z-dyad-1234 --node dyad
-```
-
-Commands without `--node` retain their existing whole-topology behavior.
-
-## Model downloads
-
-`spark-download` is a blocking foreground operation. It returns success only
-after every target has a complete, validated Hugging Face cache, and propagates
-an `hf download` failure directly:
-
-```bash
-spark-download nvidia/Gemma-4-26B-A4B-NVFP4 --node monad
-spark-download --status nvidia/Gemma-4-26B-A4B-NVFP4 --node monad --json
-```
-
-`--status` is read-only and reports only `COMPLETE`, `INCOMPLETE`, or
-`NOT_FOUND`. Local downloads inherit the caller's Hugging Face environment.
-Remote downloads use the remote host's existing Hugging Face authentication;
-authenticate on that host before requesting a gated model.
-
-The recommended monad full-context Gemma profile is the official public
-Blackwell checkpoint `nvidia/Gemma-4-26B-A4B-NVFP4`. Its 17.50 GiB NVFP4
-weights use `GPU_MEM_UTIL=0.44`, `--max-num-seqs 2`, and
-`--compilation-config.cudagraph_mode NONE` to target the native 256K context
-without CUDA graph capture while retaining normal `torch.compile`. The 0.44
-trial provided 281,328 KV tokens, so full context fits; earlier 0.50 and 0.44
-trials instead exposed repeatable graph-capture NVIDIA allocation failures.
-This graph-only workaround remains unvalidated until it passes the documented
-acceptance gates. The 49 GB BF16
-`google/gemma-4-26B-A4B-it` trial exhausted host headroom at 0.70 and is not
-recommended for this monad role. See
-[`docs/MODEL-NOTES.md`](docs/MODEL-NOTES.md) for details.
-
-## Fleet GPU Broker & Model Mirroring
-
-- **`gpu_broker/`** — Pure Python stdlib fleet GPU coordination broker (Slices 1–5): peer-symmetric DGX Spark (`monad`/`dyad`) + Windows NVIDIA (`ducasse`) + zero-SSH macOS (`machen`) placement scheduling, WAL SQLite reservation ledger, live read-only telemetry adapters, host-scoped In Frame backfill coordination & preemption controller, and least-privilege MCP stdio entrypoints. See [`gpu_broker/README.md`](gpu_broker/README.md).
-- **`bin/spark-sync-models`** — Mirrors canonical `~/models/image-gen/` (and optionally `~/.cache/huggingface/hub/`) across Sparks over the 200Gb/s ConnectX-7 QSFP link (`--check`, `--push`, `--pull`) and emits a live-verified `~/models/inventory.json` (`--inventory`).
-- **`docs/model-inventory.md`** — Canonical fleet inventory of mirrored image/video generation weights, HuggingFace LLM caches, pre-pulled vLLM Docker images, and consumer symlink bindings.

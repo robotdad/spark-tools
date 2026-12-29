@@ -29,14 +29,14 @@ serve heterogeneous models behind a single proxy:
 
 | Model | Profile ctx (configured) | Vision | Reasoning | Coding |
 |---|---|---|---|---|
-| `nvidia/Gemma-4-26B-A4B-NVFP4` | 262K (monad profile) | yes | limited | good |
-| `Qwen/Qwen3.6-35B-A3B-FP8` | 262K (dyad) | no | strong | best-in-class |
+| `nvidia/Gemma-4-26B-A4B-NVFP4` | 262K (spark-1 profile) | yes | limited | good |
+| `Qwen/Qwen3.6-35B-A3B-FP8` | 262K (spark-2) | no | strong | best-in-class |
 
 When Amplifier's routing matrix asks "which model can handle a 200K-token vision
 task?" the provider currently says "all of them, identically" and the answer is
 wrong.
 
-The NVFP4 Gemma provider metadata remains `262144`: the monad profile's 0.44
+The NVFP4 Gemma provider metadata remains `262144`: the spark-1 profile's 0.44
 trial measured 281,328 KV tokens, enough for one full native-context request.
 The prior 0.50 and 0.44 deployments instead hit repeatable NVIDIA allocation
 failures during CUDA graph capture. The next profile uses vLLM 0.20's
@@ -65,7 +65,7 @@ providers:
   - module: provider-vllm
     source: git+https://github.com/microsoft/amplifier-module-provider-vllm@main
     config:
-      base_url: "http://monad:9000/v1"
+      base_url: "http://spark-1:9000/v1"
       api_key: "..."
       default_model: "nvidia/Gemma-4-26B-A4B-NVFP4"
       model_overrides:
@@ -243,7 +243,7 @@ providers:
   - module: provider-vllm
     source: git+https://github.com/microsoft/amplifier-module-provider-vllm@main
     config:
-      base_url: "http://monad:9000/v1"
+      base_url: "http://spark-1:9000/v1"
       api_key: "<from spark-proxy.env>"
       default_model: "nvidia/Gemma-4-26B-A4B-NVFP4"
       model_overrides:

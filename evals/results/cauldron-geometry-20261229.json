@@ -4,8 +4,8 @@
   "results": [
     {
       "model": "qwen4-35b",
-      "host": "dyad",
-      "endpoint": "http://dyad:8001/v1",
+      "host": "spark-2",
+      "endpoint": "http://spark-2:8001/v1",
       "passed": 6,
       "total": 6,
       "total_elapsed_s": 9.83,
@@ -262,8 +262,8 @@
     },
     {
       "model": "inkling-2-mini",
-      "host": "dyad",
-      "endpoint": "http://dyad:8002/v1",
+      "host": "spark-2",
+      "endpoint": "http://spark-2:8002/v1",
       "passed": 6,
       "total": 6,
       "total_elapsed_s": 51.71,
@@ -520,7 +520,7 @@
     },
     {
       "model": "nemochonk-nano",
-      "host": "monad",
+      "host": "spark-1",
       "endpoint": "http://127.0.0.1:8001/v1",
       "passed": 6,
       "total": 6,
@@ -778,7 +778,7 @@
     },
     {
       "model": "muse-glimmer-1.5",
-      "host": "monad",
+      "host": "spark-1",
       "endpoint": "http://127.0.0.1:8002/v1",
       "passed": 5,
       "total": 6,

@@ -1,6 +1,6 @@
 # spark-tools — Troubleshooting Guide
 
-This assumes the standard two-node setup: **monad** (head) and **dyad** (worker).
+This assumes the standard two-node setup: **spark-1** (head) and **spark-2** (worker).
 
 Quick orientation commands:
 ```bash
@@ -27,16 +27,16 @@ Common causes:
 |------------------------------------------------------|--------------------------------------------------------|
 | `invalid int value: ''`                              | `TP_SIZE` or `MAX_MODEL_LEN` empty in `model.env`      |
 | `HarmonyError: invalid tiktoken vocab file`          | Missing `/etc/encodings/*.tiktoken` — see §5           |
-| `No available node types can fulfill resource request`| Ray cluster not fully assembled — check dyad (§3)     |
+| `No available node types can fulfill resource request`| Ray cluster not fully assembled — check spark-2 (§3)     |
 | `Free memory ... less than desired GPU memory utilization` | Reduce `GPU_MEM_UTIL` in `model.env` or `node.env` |
 
 For a split node, do not edit environments or invoke systemd as a workaround:
 
 ```bash
-spark-set-model nvidia/Qwen3-14B-FP4 --node monad --mem 0.75 --ctx 65536
-spark-check --node monad --json
-spark-stop --node monad
-spark-serve --node monad
+spark-set-model nvidia/Qwen3-14B-FP4 --node spark-1 --mem 0.75 --ctx 65536
+spark-check --node spark-1 --json
+spark-stop --node spark-1
+spark-serve --node spark-1
 ```
 
 Activation prints an exact rollback command. Node-local commands touch only the
@@ -64,7 +64,7 @@ Common causes:
 
 | Symptom                                              | Fix                                                        |
 |------------------------------------------------------|------------------------------------------------------------|
-| `service convergence failed`                         | dyad not in Swarm — run `docker swarm join` on dyad        |
+| `service convergence failed`                         | spark-2 not in Swarm — run `docker swarm join` on spark-2        |
 | `image not found`                                    | Pull image on both nodes — see §8                          |
 | `Conflict. container name already in use`            | `docker rm -f node && sudo systemctl restart spark-swarm-stack` |
 | `No such service: trtllm-multinode_trtllm`           | Stack not deployed — `spark-serve`                         |
@@ -76,9 +76,9 @@ journalctl -u spark-vllm-standalone -n 50
 ```
 
 Split mode runs a plain `spark-vllm-standalone.service` on each node independently.
-If it fails on dyad, SSH there and check:
+If it fails on spark-2, SSH there and check:
 ```bash
-ssh dyad journalctl -u spark-vllm-standalone -n 50
+ssh spark-2 journalctl -u spark-vllm-standalone -n 50
 ```
 
 ### 1d. Proxy service
@@ -120,10 +120,10 @@ what other processes are running.
 - **Split mode:** use the public node-local model command. It preserves all
   profile compatibility fields while overriding only memory:
   ```bash
-  spark-set-model nvidia/Qwen3-14B-FP4 --node monad --mem 0.75
-  spark-set-model nvidia/Qwen3-14B-FP4 --node dyad --mem 0.85
-  spark-check --node monad --json
-  spark-check --node dyad --json
+  spark-set-model nvidia/Qwen3-14B-FP4 --node spark-1 --mem 0.75
+  spark-set-model nvidia/Qwen3-14B-FP4 --node spark-2 --mem 0.85
+  spark-check --node spark-1 --json
+  spark-check --node spark-2 --json
   ```
 
 Check current GPU memory usage:
@@ -165,7 +165,7 @@ docker exec node env | grep -E 'UCX_NET_DEVICES|NCCL_SOCKET_IFNAME|OMPI_MCA'
 
 # Verify QSFP link is up
 ip addr show enp1s0f0np0
-ping -c3 169.254.x.x    # replace with dyad's link-local address
+ping -c3 169.254.x.x    # replace with spark-2's link-local address
 
 # Confirm both Ray nodes are present
 docker exec node ray status
@@ -178,33 +178,33 @@ If not, check `SPARK_QSFP_IFACE` in `cluster.env` and re-run `install.sh`.
 
 ## 3. Ray Worker Not Showing Up
 
-On monad:
+On spark-1:
 ```bash
 docker exec node ray status
 ```
 
 If you see only one node (or zero):
 
-1. Check worker service is running on dyad:
+1. Check worker service is running on spark-2:
    ```bash
-   ssh dyad systemctl status spark-ray-worker
-   ssh dyad journalctl -u spark-ray-worker -n 50
+   ssh spark-2 systemctl status spark-ray-worker
+   ssh spark-2 journalctl -u spark-ray-worker -n 50
    ```
 
 2. Look for these errors in the worker logs:
-   - `Connection refused to <HEAD_IP>:6379` → Ray Head is not running on monad, or `HEAD_IP` is wrong
-   - `Container name "node" already in use` → stale container; `ssh dyad docker rm -f node`
-   - Wrong `HEAD_IP` in `cluster.env` on dyad
+   - `Connection refused to <HEAD_IP>:6379` → Ray Head is not running on spark-1, or `HEAD_IP` is wrong
+   - `Container name "node" already in use` → stale container; `ssh spark-2 docker rm -f node`
+   - Wrong `HEAD_IP` in `cluster.env` on spark-2
 
-3. Verify monad's Ray Head is listening:
+3. Verify spark-1's Ray Head is listening:
    ```bash
    ss -tlnp | grep 6379
    ```
 
-4. Verify dyad can reach monad:
+4. Verify spark-2 can reach spark-1:
    ```bash
-   ssh dyad ping -c3 monad
-   ssh dyad nc -zv monad 6379
+   ssh spark-2 ping -c3 spark-1
+   ssh spark-2 nc -zv spark-1 6379
    ```
 
 ---
@@ -237,16 +237,16 @@ curl -s http://localhost:9000/health | python3 -m json.tool
 Each backend shows `"healthy": true/false`. If both are `false`:
 - Is vLLM running on each node?
   ```bash
-  curl -s http://monad:8000/health
-  curl -s http://dyad:8000/health
+  curl -s http://spark-1:8000/health
+  curl -s http://spark-2:8000/health
   ```
 - Does `VLLM_BACKENDS` in the proxy service match the actual hostnames/ports?
   ```bash
   systemctl cat spark-proxy | grep VLLM_BACKENDS
   ```
-- Check `/etc/hosts` on monad resolves `dyad`:
+- Check `/etc/hosts` on spark-1 resolves `spark-2`:
   ```bash
-  getent hosts dyad
+  getent hosts spark-2
   ```
 
 ### 4c. 404 Model Not Found
@@ -276,11 +276,11 @@ openai_harmony.HarmonyError: invalid tiktoken vocab file
 **Fix:** ensure encoding files are in `/etc/encodings/` on **both** nodes and mounted into containers.
 
 ```bash
-# Verify files exist on monad
+# Verify files exist on spark-1
 ls -lh /etc/encodings/
 
-# Verify files exist on dyad
-ssh dyad ls -lh /etc/encodings/
+# Verify files exist on spark-2
+ssh spark-2 ls -lh /etc/encodings/
 
 # If missing, copy from repo (on both nodes):
 sudo mkdir -p /etc/encodings
@@ -298,24 +298,24 @@ docker exec node ls /etc/encodings
 
 ---
 
-## 6. SSH Issues Between monad and dyad
+## 6. SSH Issues Between spark-1 and spark-2
 
-spark-tools scripts SSH from monad → dyad without a password. If SSH fails:
+spark-tools scripts SSH from spark-1 → spark-2 without a password. If SSH fails:
 
 ```bash
 # Test connectivity
-ssh dyad hostname
+ssh spark-2 hostname
 
 # Common errors and fixes:
-# "Connection refused" → sshd not running on dyad: ssh dyad service ssh status
+# "Connection refused" → sshd not running on spark-2: ssh spark-2 service ssh status
 # "Host key verification failed" → add to known_hosts:
-ssh-keyscan dyad >> ~/.ssh/known_hosts
+ssh-keyscan spark-2 >> ~/.ssh/known_hosts
 
-# "Permission denied (publickey)" → copy SSH key to dyad:
-ssh-copy-id dyad
+# "Permission denied (publickey)" → copy SSH key to spark-2:
+ssh-copy-id spark-2
 
-# Wrong hostname → check /etc/hosts on monad:
-getent hosts dyad
+# Wrong hostname → check /etc/hosts on spark-1:
+getent hosts spark-2
 ```
 
 After any `/etc/hosts` change, re-run `install.sh` to propagate to services.
@@ -342,10 +342,10 @@ If the new model doesn't load:
 3. `MAX_MODEL_LEN` set too high → OOM. For split topology, apply a
    conservative value through the node-local command:
    ```bash
-   spark-set-model nvidia/Qwen3-14B-FP4 --node monad --ctx 32768
-   spark-check --node monad --json
-   spark-set-model nvidia/Qwen3-14B-FP4 --node dyad --ctx 32768
-   spark-check --node dyad --json
+   spark-set-model nvidia/Qwen3-14B-FP4 --node spark-1 --ctx 32768
+   spark-check --node spark-1 --json
+   spark-set-model nvidia/Qwen3-14B-FP4 --node spark-2 --ctx 32768
+   spark-check --node spark-2 --json
    ```
 
 4. Ray configuration changes remain whole-cluster operations:
@@ -372,7 +372,7 @@ docker pull nvcr.io/nvidia/vllm:25.09-py3
 docker pull nvcr.io/nvidia/tensorrt-llm/release:spark-single-gpu-dev
 docker pull scitrera/dgx-spark-vllm:0.15.1-t5   # Ray+vLLM image
 
-# Pull WebUI (monad only)
+# Pull WebUI (spark-1 only)
 docker pull ghcr.io/open-webui/open-webui:main
 ```
 
@@ -390,13 +390,13 @@ automatically, but manual cleanup may be needed after a crash.
 ### Swarm Not Initialized
 
 ```bash
-# On monad:
+# On spark-1:
 docker info | grep -i swarm
 
 # If "Swarm: inactive", initialize:
 docker swarm init --advertise-addr <MONAD_IP>
 
-# Then on dyad, join using the token printed above:
+# Then on spark-2, join using the token printed above:
 docker swarm join --token <TOKEN> <MONAD_IP>:2377
 
 # Verify both nodes visible:
@@ -418,7 +418,7 @@ ip link show enp1s0f0np0
 ip addr show enp1s0f0np0 | grep '169.254'
 
 # Ping across QSFP link
-ping -I enp1s0f0np0 169.254.<dyad-last-octet>.1
+ping -I enp1s0f0np0 169.254.<spark-2-last-octet>.1
 
 # If interface is DOWN, bring it up
 sudo ip link set enp1s0f0np0 up
@@ -502,10 +502,10 @@ spark-reset
 # Manual reset:
 sudo systemctl stop spark-ray-vllm spark-ray-head spark-ray-worker spark-swarm-stack
 docker rm -f node || true
-ssh dyad docker rm -f node || true
+ssh spark-2 docker rm -f node || true
 
 # Restart in order: worker first, then head, then vLLM
-ssh dyad sudo systemctl start spark-ray-worker    # Ray mode
+ssh spark-2 sudo systemctl start spark-ray-worker    # Ray mode
 sudo systemctl start spark-ray-head
 sudo systemctl start spark-ray-vllm              # takes several minutes to load model
 ```

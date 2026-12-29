@@ -256,7 +256,7 @@ class Slice6CoResidencyTests(unittest.TestCase):
             default_priority=PriorityTier.P1_INTERACTIVE,
             required_capabilities=frozenset({"cuda"}),
             allow_hosted_fallback=True,
-            hosted_gateway_url="https://ambrose.tail09557f.ts.net:18490/v1",
+            hosted_gateway_url="https://control-plane.example.ts.net:18490/v1",
             hosted_model_id="claude-sonnet-4-6",
             hosted_token_scope="app:default:llm-fallback",
         )

@@ -92,15 +92,15 @@ its official command omits `--moe-backend`.
 
 The 49 GB BF16 `google/gemma-4-26B-A4B-it` remains as a compatibility profile
 with its conservative 0.70/64K defaults. A controlled 0.70 trial loaded the
-model but exhausted monad headroom: vLLM reported 48.50 GiB of weights and
+model but exhausted spark-1 headroom: vLLM reported 48.50 GiB of weights and
 38.31 GiB of KV cache, the host grew swap by 7.42 GB, and the kernel logged
 four NVRM allocation failures. The BF16 profile is not recommended for this
-monad full-context role.
+spark-1 full-context role.
 
 Start the NVFP4 trial through the public control plane, not by editing node
 environments or restarting systemd directly:
 ```
-spark-set-model nvidia/Gemma-4-26B-A4B-NVFP4 --node monad
+spark-set-model nvidia/Gemma-4-26B-A4B-NVFP4 --node spark-1
 ```
 
 ### Qwen/Qwen3.6-35B-A3B-FP8 (Qwen 3.6 MoE)
@@ -178,10 +178,10 @@ The proxy (`vllm_proxy.py`) supports running **different models on different
 nodes** with model-aware routing. Use the public node-local control plane:
 
 ```bash
-spark-set-model nvidia/Gemma-4-26B-A4B-NVFP4 --node monad
-spark-set-model Qwen/Qwen3.6-35B-A3B-FP8 --node dyad --served qwen36
-spark-check --node monad --json
-spark-check --json --node dyad
+spark-set-model nvidia/Gemma-4-26B-A4B-NVFP4 --node spark-1
+spark-set-model Qwen/Qwen3.6-35B-A3B-FP8 --node spark-2 --served qwen36
+spark-check --node spark-1 --json
+spark-check --json --node spark-2
 ```
 
 Each command validates the target cache and model profile before mutation,

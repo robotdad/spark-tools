@@ -3,7 +3,7 @@
   "timestamp_utc": "2026-12-29T20:45:15.201805+00:00",
   "results": [
     {
-      "label": "muse-glimmer-1.5 (monad) (default)",
+      "label": "muse-glimmer-1.5 (spark-1) (default)",
       "endpoint": "http://127.0.0.1:8002/v1",
       "model": "muse-glimmer-1.5",
       "reasoning_effort": null,

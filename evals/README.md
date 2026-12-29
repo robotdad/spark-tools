@@ -21,7 +21,7 @@ Self-contained OpenAI-compatible evaluation harnesses used to benchmark small/me
 
 ## Results & Reports
 
-- Raw run outputs live under `evals/results/` (Sparks) and `evals/results/machen/` (Apple M4 Max `oMLX`).
+- Raw run outputs live under `evals/results/` (Sparks) and `evals/results/mac-m4max/` (Apple M4 Max `oMLX`).
 - Consolidated fleet reports live under `benchmarks/`:
   - `benchmarks/report-20261228-dgx-spark-gb10.md` — Initial DGX Spark Core Tool-Calling & Smart-Tool study + `PERMISSIVE_SCHEMA` root-cause proof.
   - `benchmarks/report-20261229-fleet-eval.md` — Full 4-suite cross-platform matrix (**DGX Spark vs. Apple M4 Max vs. RTX 4080**), `basin-02` creative-basin comparison, and fleet placement recommendations.

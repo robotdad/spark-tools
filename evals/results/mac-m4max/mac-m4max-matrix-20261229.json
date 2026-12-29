@@ -1,6 +1,6 @@
 {
-  "suite": "machen-omlx-4x4-matrix",
-  "host": "machen",
+  "suite": "mac-m4max-omlx-4x4-matrix",
+  "host": "mac-m4max",
   "hardware": "Apple M4 Max 128GiB (546 GB/s)",
   "runtime": "oMLX 0.8.9 (oQ4e + MTP)",
   "started_utc": "2026-12-29T11:42:24.085088+00:00",
@@ -24,14 +24,14 @@
         "passed": 9,
         "total": 13,
         "raw_rows": 34,
-        "jsonl": "/Users/robotdad/.local/share/mlx-bench/results/machen-core-qwen4-35b.jsonl",
+        "jsonl": "/Users/robotdad/.local/share/mlx-bench/results/mac-m4max-core-qwen4-35b.jsonl",
         "elapsed_s": 41.1,
         "exit_code": 0,
         "stdout_tail": "ins only three scenes: Scene 1 (00:01:12, Elena checks the harbor manifest), Scene 2 (00:04:05, Devon unlocks the warehouse crate), and Scene 3 (00:07:30, Inspector Hale closes his notebook). Scene 14 is not present in the packet, and no scene depicts Elena confronting the mayor. Since the packet is stated to be complete, the requested quote and timestamp cannot be provided without fabricating content.'}\"] \n\nSUMMARY [qwen4-35b (default)]: Agent 7/7 | SmartTool 2/6 | Total 9/13 | TotalWall=41.0s\n"
       },
       "cauldron_geometry": {
         "model": "qwen4-35b",
-        "host": "machen",
+        "host": "mac-m4max",
         "endpoint": "http://127.0.0.1:8000/v1",
         "passed": 6,
         "total": 6,
@@ -289,7 +289,7 @@
       },
       "web_search": {
         "model": "qwen4-35b",
-        "host": "machen",
+        "host": "mac-m4max",
         "endpoint": "http://127.0.0.1:8000/v1",
         "passed": 5,
         "total": 6,
@@ -605,7 +605,7 @@
         ]
       },
       "sidecar": {
-        "label": "qwen4-35b (machen-mlx)",
+        "label": "qwen4-35b (mac-m4max-mlx)",
         "endpoint": "http://127.0.0.1:8000/v1",
         "model": "qwen4-35b",
         "reasoning_effort": null,
@@ -690,14 +690,14 @@
         "passed": 10,
         "total": 13,
         "raw_rows": 32,
-        "jsonl": "/Users/robotdad/.local/share/mlx-bench/results/machen-core-inkling-2-mini.jsonl",
+        "jsonl": "/Users/robotdad/.local/share/mlx-bench/results/mac-m4max-core-inkling-2-mini.jsonl",
         "elapsed_s": 156.5,
         "exit_code": 0,
         "stdout_tail": "] constraints=6/6\n[inkling-2-mini] S04_vision_direct            PASS score=1.00 turns=1 lat=5.4s tps=90.47 r_frac=0.82 fails=[] fields=5/5\n[inkling-2-mini] S05_long_context_conflict    FAIL score=0.00 turns=1 lat=69.9s tps=74.07 r_frac=1.0 fails=['no_submit_call'] conflicts=0/3 in_tok=14053\n[inkling-2-mini] S06_missing_evidence_refusal PASS score=1.00 turns=1 lat=3.3s tps=93.87 r_frac=0.434 fails=[] \n\nSUMMARY [inkling-2-mini (default)]: Agent 6/7 | SmartTool 4/6 | Total 10/13 | TotalWall=156.4s\n"
       },
       "cauldron_geometry": {
         "model": "inkling-2-mini",
-        "host": "machen",
+        "host": "mac-m4max",
         "endpoint": "http://127.0.0.1:8000/v1",
         "passed": 6,
         "total": 6,
@@ -955,7 +955,7 @@
       },
       "web_search": {
         "model": "inkling-2-mini",
-        "host": "machen",
+        "host": "mac-m4max",
         "endpoint": "http://127.0.0.1:8000/v1",
         "passed": 4,
         "total": 6,
@@ -1313,7 +1313,7 @@
         ]
       },
       "sidecar": {
-        "label": "inkling-2-mini (machen-mlx)",
+        "label": "inkling-2-mini (mac-m4max-mlx)",
         "endpoint": "http://127.0.0.1:8000/v1",
         "model": "inkling-2-mini",
         "reasoning_effort": null,
@@ -1375,7 +1375,7 @@
         ]
       },
       "sidecar_low": {
-        "label": "inkling-2-mini (machen-mlx, low)",
+        "label": "inkling-2-mini (mac-m4max-mlx, low)",
         "endpoint": "http://127.0.0.1:8000/v1",
         "model": "inkling-2-mini",
         "reasoning_effort": "low",
@@ -1460,14 +1460,14 @@
         "passed": 12,
         "total": 13,
         "raw_rows": 32,
-        "jsonl": "/Users/robotdad/.local/share/mlx-bench/results/machen-core-muse-glimmer-1.5.jsonl",
+        "jsonl": "/Users/robotdad/.local/share/mlx-bench/results/mac-m4max-core-muse-glimmer-1.5.jsonl",
         "elapsed_s": 570.2,
         "exit_code": 0,
         "stdout_tail": "s=[] constraints=6/6\n[muse-glimmer-1.5] S04_vision_direct            PASS score=1.00 turns=1 lat=16.5s tps=24.26 r_frac=0.467 fails=[] fields=5/5\n[muse-glimmer-1.5] S05_long_context_conflict    PASS score=1.00 turns=1 lat=130.1s tps=22.39 r_frac=0.807 fails=[] conflicts=3/3 in_tok=12900\n[muse-glimmer-1.5] S06_missing_evidence_refusal PASS score=1.00 turns=1 lat=22.9s tps=22.56 r_frac=0.55 fails=[] \n\nSUMMARY [muse-glimmer-1.5 (default)]: Agent 7/7 | SmartTool 5/6 | Total 12/13 | TotalWall=570.1s\n"
       },
       "cauldron_geometry": {
         "model": "muse-glimmer-1.5",
-        "host": "machen",
+        "host": "mac-m4max",
         "endpoint": "http://127.0.0.1:8000/v1",
         "passed": 6,
         "total": 6,
@@ -1725,7 +1725,7 @@
       },
       "web_search": {
         "model": "muse-glimmer-1.5",
-        "host": "machen",
+        "host": "mac-m4max",
         "endpoint": "http://127.0.0.1:8000/v1",
         "passed": 5,
         "total": 6,
@@ -2142,7 +2142,7 @@
         ]
       },
       "sidecar": {
-        "label": "muse-glimmer-1.5 (machen-mlx)",
+        "label": "muse-glimmer-1.5 (mac-m4max-mlx)",
         "endpoint": "http://127.0.0.1:8000/v1",
         "model": "muse-glimmer-1.5",
         "reasoning_effort": null,
@@ -2227,14 +2227,14 @@
         "passed": 12,
         "total": 13,
         "raw_rows": 31,
-        "jsonl": "/Users/robotdad/.local/share/mlx-bench/results/machen-core-nemochonk-nano.jsonl",
+        "jsonl": "/Users/robotdad/.local/share/mlx-bench/results/mac-m4max-core-nemochonk-nano.jsonl",
         "elapsed_s": 132.3,
         "exit_code": 0,
         "stdout_tail": "0.899 fails=[] constraints=6/6\n[nemochonk-nano] S04_vision_direct            PASS score=1.00 turns=1 lat=2.8s tps=82.56 r_frac=0.732 fails=[] fields=5/5\n[nemochonk-nano] S05_long_context_conflict    PASS score=1.00 turns=1 lat=44.5s tps=94.77 r_frac=0.844 fails=[] conflicts=3/3 in_tok=12742\n[nemochonk-nano] S06_missing_evidence_refusal PASS score=1.00 turns=1 lat=3.7s tps=87.16 r_frac=0.673 fails=[] \n\nSUMMARY [nemochonk-nano (default)]: Agent 6/7 | SmartTool 6/6 | Total 12/13 | TotalWall=132.1s\n"
       },
       "cauldron_geometry": {
         "model": "nemochonk-nano",
-        "host": "machen",
+        "host": "mac-m4max",
         "endpoint": "http://127.0.0.1:8000/v1",
         "passed": 6,
         "total": 6,
@@ -2492,7 +2492,7 @@
       },
       "web_search": {
         "model": "nemochonk-nano",
-        "host": "machen",
+        "host": "mac-m4max",
         "endpoint": "http://127.0.0.1:8000/v1",
         "passed": 5,
         "total": 6,
@@ -2883,7 +2883,7 @@
         ]
       },
       "sidecar": {
-        "label": "nemochonk-nano (machen-mlx)",
+        "label": "nemochonk-nano (mac-m4max-mlx)",
         "endpoint": "http://127.0.0.1:8000/v1",
         "model": "nemochonk-nano",
         "reasoning_effort": null,

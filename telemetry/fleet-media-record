@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Record active media model state and completed render receipts for fleet-telemetry-exporter.
+
+Usage:
+  fleet-media-record start --model ideogram-4.6 --kind image --runtime diffusers --pid $$ [--unit ideo46]
+  fleet-media-record finish --model ideogram-4.6 --kind image --duration 18.4 --peak-gib 38.2 --status ok
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import time
+from pathlib import Path
+
+STATE_DIR = Path(os.environ.get("FLEET_TELEMETRY_STATE_DIR", Path.home() / ".local/state/fleet-telemetry"))
+ACTIVE_FILE = STATE_DIR / "active-media.json"
+RECEIPTS_FILE = STATE_DIR / "media-receipts.jsonl"
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    ps = sub.add_parser("start")
+    ps.add_argument("--model", required=True)
+    ps.add_argument("--kind", choices=["image", "video", "render"], default="image")
+    ps.add_argument("--runtime", default="diffusers")
+    ps.add_argument("--unit", default="media-job")
+    ps.add_argument("--pid", type=int, default=os.getpid())
+
+    pf = sub.add_parser("finish")
+    pf.add_argument("--model", required=True)
+    pf.add_argument("--kind", choices=["image", "video", "render"], default="image")
+    pf.add_argument("--duration", type=float, required=True)
+    pf.add_argument("--peak-gib", type=float, required=True)
+    pf.add_argument("--status", choices=["ok", "error", "cancelled"], default="ok")
+
+    args = p.parse_args()
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    if args.cmd == "start":
+        payload = {
+            "model": args.model,
+            "kind": args.kind,
+            "runtime": args.runtime,
+            "unit": args.unit,
+            "pid": args.pid,
+            "started_at": time.time(),
+        }
+        ACTIVE_FILE.write_text(json.dumps(payload))
+    else:
+        if ACTIVE_FILE.exists():
+            try:
+                ACTIVE_FILE.unlink()
+            except Exception:
+                pass
+        rec = {
+            "timestamp": time.time(),
+            "model": args.model,
+            "kind": args.kind,
+            "duration_s": round(args.duration, 3),
+            "peak_memory_bytes": int(args.peak_gib * (1024 ** 3)),
+            "status": args.status,
+        }
+        with RECEIPTS_FILE.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(rec) + "\n")
+
+
+if __name__ == "__main__":
+    main()

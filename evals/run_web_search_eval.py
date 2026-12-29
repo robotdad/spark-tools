@@ -32,10 +32,10 @@ from pathlib import Path
 UA = "Mozilla/5.0 (X11; Linux aarch64) SparkWebEval/1.0 (+https://local.spark-tools)"
 
 MODELS = [
-    ("qwen4-35b", "http://dyad:8001/v1", "dyad"),
-    ("inkling-2-mini", "http://dyad:8002/v1", "dyad"),
-    ("nemochonk-nano", "http://127.0.0.1:8001/v1", "monad"),
-    ("muse-glimmer-1.5", "http://127.0.0.1:8002/v1", "monad"),
+    ("qwen4-35b", "http://spark-2:8001/v1", "spark-2"),
+    ("inkling-2-mini", "http://spark-2:8002/v1", "spark-2"),
+    ("nemochonk-nano", "http://127.0.0.1:8001/v1", "spark-1"),
+    ("muse-glimmer-1.5", "http://127.0.0.1:8002/v1", "spark-1"),
 ]
 
 SYSTEM_PROMPT = (

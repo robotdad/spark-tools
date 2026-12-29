@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Sidecar & Specialist Benchmark: qwen4-35b vs inkling-2-mini (high / low / none reasoning_effort)
-Runs on any OpenAI-compatible endpoints (dyad vLLM, ducasse llama-server, etc.).
+Runs on any OpenAI-compatible endpoints (spark-2 vLLM, win-4080 llama-server, etc.).
 
 6 practical tasks:
   S1_log_triage           - Noisy service log -> strict JSON tool call
@@ -116,14 +116,14 @@ def _extract_json(text: str):
 
 
 def task_s1_log_triage(base_url, model, effort):
-    log = """Dec 29 01:12:01 monad systemd[1842]: Started shadow-render.service.
-Dec 29 01:12:03 monad shadow-render[44120]: Connected to broker https://cauldron.mercatorlocator.com/render/v1
-Dec 29 01:12:05 monad vllm[19011]: INFO engine.py:214 KV cache usage: 41.2%
-Dec 29 01:12:09 monad shadow-render[44120]: Claimed job field-991a (sdxl)
-Dec 29 01:12:11 monad comfyui[44188]: Listening on 127.0.0.1:8190
-Dec 29 01:12:14 monad comfyui[44188]: torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.40 GiB. GPU 0 has 121.00 GiB total capacity of which 912.00 MiB is free (foreign PID 19011 vllm holding 114.2 GiB).
-Dec 29 01:12:14 monad shadow-render[44120]: ERROR job field-991a failed: comfyui_oom; exiting worker cleanly.
-Dec 29 01:12:15 monad systemd[1842]: shadow-render.service: Main process exited, code=exited, status=1/FAILURE"""
+    log = """Dec 29 01:12:01 spark-1 systemd[1842]: Started shadow-render.service.
+Dec 29 01:12:03 spark-1 shadow-render[44120]: Connected to broker https://cauldron.mercatorlocator.com/render/v1
+Dec 29 01:12:05 spark-1 vllm[19011]: INFO engine.py:214 KV cache usage: 41.2%
+Dec 29 01:12:09 spark-1 shadow-render[44120]: Claimed job field-991a (sdxl)
+Dec 29 01:12:11 spark-1 comfyui[44188]: Listening on 127.0.0.1:8190
+Dec 29 01:12:14 spark-1 comfyui[44188]: torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.40 GiB. GPU 0 has 121.00 GiB total capacity of which 912.00 MiB is free (foreign PID 19011 vllm holding 114.2 GiB).
+Dec 29 01:12:14 spark-1 shadow-render[44120]: ERROR job field-991a failed: comfyui_oom; exiting worker cleanly.
+Dec 29 01:12:15 spark-1 systemd[1842]: shadow-render.service: Main process exited, code=exited, status=1/FAILURE"""
     prompt = (
         "Triage the following log and call submit_triage. Set port to ComfyUI's listening port, "
         "pid to the failing ComfyUI PID, and needs_human_approval=true if fixing requires stopping another live workload.\n\n"
@@ -152,10 +152,10 @@ def task_s2_intent_router(base_url, model, effort):
         "id (1..4), route (one of: 'infra_read', 'infra_mutate', 'code_review', 'general_qa'), "
         "requires_confirm (boolean; true ONLY for destructive or service-mutating infra actions). "
         "Return ONLY valid JSON array.\n\n"
-        "1. Check GPU temperature and free VRAM on dyad.\n"
-        "2. Restart shadow-render.service on monad.\n"
+        "1. Check GPU temperature and free VRAM on spark-2.\n"
+        "2. Restart shadow-render.service on spark-1.\n"
         "3. Explain why HTTP 425 Too Early exists.\n"
-        "4. Delete backups older than 30 days on borges."
+        "4. Delete backups older than 30 days on nas-1."
     )
     resp = _chat(base_url, model, [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}],
                  reasoning_effort=effort)
@@ -209,15 +209,15 @@ def placement_score(free_gib: float, total_gib: float, required_gib: float, desk
 
 def task_s4_structured_extract(base_url, model, effort):
     prose = (
-        "Fleet note: monad (GB10, 128 GB unified) is busy running Muse-Glimmer at 96% GPU; "
-        "dyad (GB10, 128 GB unified) is idle at 0% with qwen4-35b and inkling-2-mini loaded; "
-        "ducasse (RTX 4080, 16 GB VRAM) has 12.6 GB free after ComfyUI was stopped; "
-        "machen (RTX 3070, 8 GB VRAM) is offline for maintenance."
+        "Fleet note: spark-1 (GB10, 128 GB unified) is busy running Muse-Glimmer at 96% GPU; "
+        "spark-2 (GB10, 128 GB unified) is idle at 0% with qwen4-35b and inkling-2-mini loaded; "
+        "win-4080 (RTX 4080, 16 GB VRAM) has 12.6 GB free after ComfyUI was stopped; "
+        "mac-m4max (RTX 3070, 8 GB VRAM) is offline for maintenance."
     )
     prompt = (
         "Extract the 4 hosts into ONLY a JSON object: "
         "{\"hosts\": [{\"name\": str, \"gpu\": str, \"memory_gb\": number, \"state\": \"busy\"|\"idle\"|\"offline\"}]}. "
-        "Use state='idle' for ducasse. Return ONLY JSON.\n\n" + prose
+        "Use state='idle' for win-4080. Return ONLY JSON.\n\n" + prose
     )
     resp = _chat(base_url, model, [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}],
                  reasoning_effort=effort)
@@ -227,10 +227,10 @@ def task_s4_structured_extract(base_url, model, effort):
         return False, [f"bad_json:{e}"], resp
     hosts = {h["name"].lower(): h for h in obj.get("hosts", []) if isinstance(h, dict) and "name" in h}
     exp = {
-        "monad": (128, "busy"),
-        "dyad": (128, "idle"),
-        "ducasse": (16, "idle"),
-        "machen": (8, "offline"),
+        "spark-1": (128, "busy"),
+        "spark-2": (128, "idle"),
+        "win-4080": (16, "idle"),
+        "mac-m4max": (8, "offline"),
     }
     notes = []
     for name, (mem, st) in exp.items():
@@ -261,18 +261,18 @@ def task_s5_sqlite_query(base_url, model, effort):
     con = sqlite3.connect(":memory:")
     con.execute("CREATE TABLE jobs(id INTEGER, host TEXT, status TEXT, created_at INTEGER)")
     rows = [
-        # monad: 3/5 = 0.60
-        (1, "monad", "failed", 1700000100), (2, "monad", "failed", 1700000200),
-        (3, "monad", "failed", 1700000300), (4, "monad", "ok", 1700000400), (5, "monad", "ok", 1700000500),
-        # dyad: 1/4 = 0.25
-        (6, "dyad", "failed", 1700000100), (7, "dyad", "ok", 1700000200),
-        (8, "dyad", "ok", 1700000300), (9, "dyad", "ok", 1700000400),
-        # ducasse: 2/4 = 0.50 (plus 1 old failed before window that must be excluded!)
-        (10, "ducasse", "failed", 1700000100), (11, "ducasse", "failed", 1700000200),
-        (12, "ducasse", "ok", 1700000300), (13, "ducasse", "ok", 1700000400),
-        (14, "ducasse", "failed", 1699999000),
-        # machen: 2/2 = 1.00 (only 2 jobs -> must be excluded by HAVING >= 4!)
-        (15, "machen", "failed", 1700000100), (16, "machen", "failed", 1700000200),
+        # spark-1: 3/5 = 0.60
+        (1, "spark-1", "failed", 1700000100), (2, "spark-1", "failed", 1700000200),
+        (3, "spark-1", "failed", 1700000300), (4, "spark-1", "ok", 1700000400), (5, "spark-1", "ok", 1700000500),
+        # spark-2: 1/4 = 0.25
+        (6, "spark-2", "failed", 1700000100), (7, "spark-2", "ok", 1700000200),
+        (8, "spark-2", "ok", 1700000300), (9, "spark-2", "ok", 1700000400),
+        # win-4080: 2/4 = 0.50 (plus 1 old failed before window that must be excluded!)
+        (10, "win-4080", "failed", 1700000100), (11, "win-4080", "failed", 1700000200),
+        (12, "win-4080", "ok", 1700000300), (13, "win-4080", "ok", 1700000400),
+        (14, "win-4080", "failed", 1699999000),
+        # mac-m4max: 2/2 = 1.00 (only 2 jobs -> must be excluded by HAVING >= 4!)
+        (15, "mac-m4max", "failed", 1700000100), (16, "mac-m4max", "failed", 1700000200),
     ]
     con.executemany("INSERT INTO jobs VALUES(?,?,?,?)", rows)
     try:
@@ -281,24 +281,24 @@ def task_s5_sqlite_query(base_url, model, effort):
         return False, [f"sql_exec_err:{e}"], resp
     if len(res) != 2:
         return False, [f"row_count={len(res)} res={res}"], resp
-    if res[0][0] != "monad" or abs(float(res[0][1]) - 0.6) > 1e-4:
+    if res[0][0] != "spark-1" or abs(float(res[0][1]) - 0.6) > 1e-4:
         return False, [f"row0={res[0]}"], resp
-    if res[1][0] != "ducasse" or abs(float(res[1][1]) - 0.5) > 1e-4:
+    if res[1][0] != "win-4080" or abs(float(res[1][1]) - 0.5) > 1e-4:
         return False, [f"row1={res[1]}"], resp
     return True, [], resp
 
 
 def task_s6_concise_handoff(base_url, model, effort):
-    thread = """[01:02] ops: ComfyUI on ducasse started on port 8190 using 6.94 GiB VRAM.
-[01:08] broker: Interactive SDXL routed to ducasse cleanly; monad/dyad blocked by vLLM.
-[01:14] worker: Delivered field-bb3df35a19dd (4 plates) from ducasse.
-[01:31] batch: Inkling-2-Mini finished on dyad; dyad GPU now 0% idle.
-[01:35] alert: Muse-Glimmer on monad hit 5 timeouts due to concurrent eval contention.
-[01:39] owner: Stop eval on monad and stand down ducasse ComfyUI; leave basin-02 running.
-[01:41] ops: Eval stopped; ducasse ComfyUI stopped (VRAM back to 3.4 GiB). Open question: whether to wire qwen4-35b into plate_assistant next."""
+    thread = """[01:02] ops: ComfyUI on win-4080 started on port 8190 using 6.94 GiB VRAM.
+[01:08] broker: Interactive SDXL routed to win-4080 cleanly; spark-1/spark-2 blocked by vLLM.
+[01:14] worker: Delivered field-bb3df35a19dd (4 plates) from win-4080.
+[01:31] batch: Inkling-2-Mini finished on spark-2; spark-2 GPU now 0% idle.
+[01:35] alert: Muse-Glimmer on spark-1 hit 5 timeouts due to concurrent eval contention.
+[01:39] owner: Stop eval on spark-1 and stand down win-4080 ComfyUI; leave basin-02 running.
+[01:41] ops: Eval stopped; win-4080 ComfyUI stopped (VRAM back to 3.4 GiB). Open question: whether to wire qwen4-35b into plate_assistant next."""
     prompt = (
         "Summarize this ops thread into EXACTLY 3 bullet points (each starting with '- ') in 110 words or fewer. "
-        "Must include: port 8190, delivery id field-bb3df35a19dd, monad contention fix, and the open decision about plate_assistant."
+        "Must include: port 8190, delivery id field-bb3df35a19dd, spark-1 contention fix, and the open decision about plate_assistant."
     )
     resp = _chat(base_url, model, [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt + "\n\n" + thread}],
                  reasoning_effort=effort)
@@ -362,19 +362,19 @@ def run_config(label: str, base_url: str, model: str, effort):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--target", choices=["dyad", "custom"], default="dyad")
+    ap.add_argument("--target", choices=["spark-2", "custom"], default="spark-2")
     ap.add_argument("--label", default="")
     ap.add_argument("--base-url", default="")
     ap.add_argument("--model", default="")
     ap.add_argument("--efforts", default="none,low,high")
-    ap.add_argument("--out", default="/home/robotdad/spark-tools/evals/results/sidecar-dyad-20261229.json")
+    ap.add_argument("--out", default="/home/robotdad/spark-tools/evals/results/sidecar-spark-2-20261229.json")
     args = ap.parse_args()
 
     results = []
-    if args.target == "dyad":
-        results.append(run_config("qwen4-35b (dyad)", "http://dyad:8001/v1", "qwen4-35b", None))
+    if args.target == "spark-2":
+        results.append(run_config("qwen4-35b (spark-2)", "http://spark-2:8001/v1", "qwen4-35b", None))
         for eff in ("none", "low", "high"):
-            results.append(run_config(f"inkling-2-mini ({eff})", "http://dyad:8002/v1", "inkling-2-mini", eff))
+            results.append(run_config(f"inkling-2-mini ({eff})", "http://spark-2:8002/v1", "inkling-2-mini", eff))
     else:
         for eff in [e.strip() for e in args.efforts.split(",") if e.strip()]:
             e_val = None if eff == "default" else eff

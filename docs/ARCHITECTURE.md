@@ -4,12 +4,12 @@
 
 | Node  | Role   | Default Hostname | Services                                     |
 |-------|--------|------------------|----------------------------------------------|
-| monad | Head   | `monad`          | Ray Head / Swarm Manager, vLLM API, Proxy, WebUI |
-| dyad  | Worker | `dyad`           | Ray Worker / Swarm Worker                    |
+| spark-1 | Head   | `spark-1`          | Ray Head / Swarm Manager, vLLM API, Proxy, WebUI |
+| spark-2  | Worker | `spark-2`           | Ray Worker / Swarm Worker                    |
 
 IP addresses and the QSFP interface are auto-detected by `install.sh` and stored in
 `~/.config/spark-tools/cluster.env`. Hostnames are written into `/etc/hosts` on both
-nodes so that `monad` and `dyad` resolve without a DNS server.
+nodes so that `spark-1` and `spark-2` resolve without a DNS server.
 
 ---
 
@@ -17,7 +17,7 @@ nodes so that `monad` and `dyad` resolve without a DNS server.
 
 ```text
          ┌─────────────────────────────────────────────┐
-         │                 monad                       │
+         │                 spark-1                       │
          │          (Head / Swarm Manager)             │
          │                                             │
  LAN     │  spark-proxy   :9000  (auth + LB proxy)    │
@@ -29,7 +29,7 @@ nodes so that `monad` and `dyad` resolve without a DNS server.
          └─────────────────────────────────────────────┘
 
          ┌─────────────────────────────────────────────┐
-         │                  dyad                       │
+         │                  spark-2                       │
          │             (Worker Node)                   │
          │                                             │
  LAN     │  vLLM / TRT-LLM :8000  (split mode only)  │
@@ -44,7 +44,7 @@ nodes so that `monad` and `dyad` resolve without a DNS server.
 - **QSFP** (usually `enp1s0f0np0`) carries GPU-to-GPU traffic: NCCL all-reduce for Ray/vLLM,
   MPI collective ops for TRT-LLM. Link-local addressing (169.254.x.x) means it works with
   no DHCP and survives router changes.
-- In **split mode** dyad also exposes its own inference port on LAN so the proxy can
+- In **split mode** spark-2 also exposes its own inference port on LAN so the proxy can
   reach it.
 
 ---
@@ -59,7 +59,7 @@ Two nodes form a single Ray cluster. vLLM runs with tensor-parallelism across bo
 as one logical device.
 
 ```
-monad                              dyad
+spark-1                              spark-2
 ┌────────────────────────────┐    ┌────────────────────────────┐
 │ spark-ray-head.service     │    │ spark-ray-worker.service   │
 │  └─ Ray Head (port 6379)   │◄──►│  └─ Ray Worker             │
@@ -71,7 +71,7 @@ monad                              dyad
          ▲
          │ NCCL/UCX over QSFP (200 Gb/s)
          ▼
-       clients → monad:8000
+       clients → spark-1:8000
 ```
 
 **When to use:**
@@ -92,7 +92,7 @@ tensor parallelism. For vLLM in swarm mode, each node runs independently (effect
 a swarm-managed split).
 
 ```
-monad                              dyad
+spark-1                              spark-2
 ┌────────────────────────────┐    ┌────────────────────────────┐
 │ spark-swarm-stack.service  │    │ (Swarm worker; services    │
 │  └─ Docker Swarm Manager   │◄──►│   scheduled here by        │
@@ -105,7 +105,7 @@ monad                              dyad
          ▲
          │ MPI over QSFP (200 Gb/s)
          ▼
-       clients → monad:8355
+       clients → spark-1:8355
 ```
 
 **When to use:**
@@ -120,20 +120,20 @@ monad                              dyad
 ### Mode 3: Split (Independent TP=1 Instances)
 
 Each node runs a **completely independent** vLLM instance at TP=1. No Ray, no MPI,
-no inter-node GPU communication. The proxy on monad load-balances across both.
+no inter-node GPU communication. The proxy on spark-1 load-balances across both.
 
 ```
-monad                              dyad
+spark-1                              spark-2
 ┌────────────────────────────┐    ┌────────────────────────────┐
 │ spark-vllm-standalone      │    │ spark-vllm-standalone      │
 │  └─ vLLM (TP=1)           │    │  └─ vLLM (TP=1)           │
 │     port 8000              │    │     port 8000              │
-│     node.env.monad overlay │    │     node.env.dyad overlay  │
+│     node.env.spark-1 overlay │    │     node.env.spark-2 overlay  │
 └────────────────────────────┘    └────────────────────────────┘
          ▲                                    ▲
          └──────────────┬─────────────────────┘
                         │ model-aware routing + least-connections
-                  monad:9000 (spark-proxy)
+                  spark-1:9000 (spark-proxy)
                         ▲
                      clients
 ```
@@ -195,7 +195,7 @@ User runs: spark-serve
 ```
 backends/
   ray/
-    serve.sh       # Start Ray Head + vLLM worker (monad) / Ray worker (dyad)
+    serve.sh       # Start Ray Head + vLLM worker (spark-1) / Ray worker (spark-2)
     stop.sh        # Stop Ray services
     status.sh      # Check Ray cluster state
   swarm/
@@ -252,7 +252,7 @@ spark-proxy (:9000)
 |------------------------|--------------------------------------|--------------------------------|
 | `VLLM_PROXY_SECRET`    | (required)                           | Bearer token value             |
 | `VLLM_PROXY_SECRET_FILE` | `~/.config/vllm-proxy/secret.env` | File containing secret         |
-| `VLLM_BACKENDS`        | `http://monad:8000,http://dyad:8000` | Comma-separated backend URLs   |
+| `VLLM_BACKENDS`        | `http://spark-1:8000,http://spark-2:8000` | Comma-separated backend URLs   |
 | `VLLM_HEALTH_INTERVAL` | `10`                                 | Health check interval (seconds)|
 
 **Secret management:**
@@ -287,8 +287,8 @@ Controls what gets started and how nodes find each other:
 |-----------------------|--------------------|----------------------------------------|
 | `SPARK_MODE`          | `swarm`            | Orchestration backend (swarm / ray)    |
 | `SPARK_ENGINE`        | `trtllm`           | Inference engine (trtllm / vllm)       |
-| `SPARK_PRIMARY_HOST`  | `monad`            | Head node hostname                     |
-| `SPARK_SECONDARY_HOST`| `dyad`             | Worker node hostname                   |
+| `SPARK_PRIMARY_HOST`  | `spark-1`            | Head node hostname                     |
+| `SPARK_SECONDARY_HOST`| `spark-2`             | Worker node hostname                   |
 | `SPARK_QSFP_IFACE`    | `enp1s0f0np0`      | High-speed inter-node interface        |
 | `SPARK_PORT`          | `8000`             | vLLM API port                          |
 | `SPARK_PROXY_PORT`    | `9000`             | Auth proxy port                        |
@@ -314,14 +314,14 @@ Controls what model runs and how it's configured:
 Loaded after `model.env` on each node. Any key here overrides the shared value.
 Primary use is split mode tuning:
 
-**`node.env.monad`** is a generic fallback resource template. It actively
+**`node.env.spark-1`** is a generic fallback resource template. It actively
 defines only TP=1; memory and context examples are commented out so profile
 defaults remain authoritative. Operators can deliberately uncomment those
 scalar examples to override a profile. The template contains no image, parser,
 attention, block-size, or `VLLM_EXTRA_ARGS` policy.
 
-For monad's full-context Gemma role,
-`spark-set-model nvidia/Gemma-4-26B-A4B-NVFP4 --node monad` renders the
+For spark-1's full-context Gemma role,
+`spark-set-model nvidia/Gemma-4-26B-A4B-NVFP4 --node spark-1` renders the
 official public Blackwell NVFP4 profile: 17.50 GiB weights,
 `GPU_MEM_UTIL=0.44`, `MAX_MODEL_LEN=262144`, `--max-num-seqs 2`, and
 `--compilation-config.cudagraph_mode NONE`. Two graph-capture trials at 0.50 and 0.44 produced
@@ -334,9 +334,9 @@ until it passes service/chat/tool health, no-swap-growth, acceptable host
 headroom, and no-NVRM-failure gates.
 The 49 GB BF16 `google/gemma-4-26B-A4B-it` trial at 0.70 allocated 48.50 GiB
 of weights and 38.31 GiB of KV cache, grew swap by 7.42 GB, and logged four
-NVRM allocation failures. It is not recommended for this monad role.
+NVRM allocation failures. It is not recommended for this spark-1 role.
 
-**`node.env.dyad`** (aggressive profile — dyad is dedicated compute):
+**`node.env.spark-2`** (aggressive profile — spark-2 is dedicated compute):
 - `GPU_MEM_UTIL=0.90`, `MAX_MODEL_LEN=262144`, `--max-num-seqs 32`
 - Higher context ceiling thanks to more VRAM headroom
 
@@ -360,12 +360,12 @@ Services are generated from templates in `systemd/` by `install.sh`:
 
 | Template                            | Installed As                      | Role                        |
 |-------------------------------------|-----------------------------------|-----------------------------|
-| `spark-ray-head.service.template`   | `spark-ray-head.service`          | Ray Head daemon (monad)     |
-| `spark-ray-worker.service.template` | `spark-ray-worker.service`        | Ray Worker daemon (dyad)    |
-| `spark-ray-vllm.service.template`   | `spark-ray-vllm.service`          | vLLM on top of Ray (monad)  |
+| `spark-ray-head.service.template`   | `spark-ray-head.service`          | Ray Head daemon (spark-1)     |
+| `spark-ray-worker.service.template` | `spark-ray-worker.service`        | Ray Worker daemon (spark-2)    |
+| `spark-ray-vllm.service.template`   | `spark-ray-vllm.service`          | vLLM on top of Ray (spark-1)  |
 | `spark-swarm-stack.service.template`| `spark-swarm-stack.service`       | Docker Swarm stack lifecycle|
-| `spark-proxy.service.template`      | `spark-proxy.service`             | Auth proxy (monad)          |
-| `spark-open-webui.service.template` | `spark-open-webui.service`        | Open WebUI (monad)          |
+| `spark-proxy.service.template`      | `spark-proxy.service`             | Auth proxy (spark-1)          |
+| `spark-open-webui.service.template` | `spark-open-webui.service`        | Open WebUI (spark-1)          |
 
 Template placeholders resolved by `install.sh`:
 
@@ -373,8 +373,8 @@ Template placeholders resolved by `install.sh`:
 |-------------------|------------------------------|
 | `{{USERNAME}}`    | Linux username               |
 | `{{HOME_DIR}}`    | User home directory          |
-| `{{HEAD_IP}}`     | monad IP on QSFP network     |
-| `{{WORKER_IP}}`   | dyad IP on QSFP network      |
+| `{{HEAD_IP}}`     | spark-1 IP on QSFP network     |
+| `{{WORKER_IP}}`   | spark-2 IP on QSFP network      |
 | `{{QSFP_IFACE}}`  | QSFP interface name          |
 
 ---
