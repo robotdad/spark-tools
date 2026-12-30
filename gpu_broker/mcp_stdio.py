@@ -28,6 +28,7 @@ from typing import BinaryIO, Sequence
 from .identity import DEFAULT_READONLY_PROFILE, IdentityError, resolve_server_profile
 from .live_probes import DEFAULT_HOST_ORDER, build_live_fleet_collector
 from .mcp import BrokerMcpServer
+from .model_router import FleetModelLocator
 from .models import Actor
 from .preemption import DYAD_HOST_ID, PreemptionStore, build_live_dyad_preemption_controller
 from .service import BrokerService
@@ -182,7 +183,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 db_path=db_path,
                 broker_store=store,
             )
-        server = BrokerMcpServer(service, preemption_controller=preemption_controller)
+        server = BrokerMcpServer(service, preemption_controller=preemption_controller, model_locator=FleetModelLocator(db_path=db_path))
         return serve_stdio(server, actor=actor)
     finally:
         if preemption_store is not None:

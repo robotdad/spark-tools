@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+"""Locate the healthiest live fleet endpoint for a model or capability alias."""
+
+import sys
+from pathlib import Path
+
+WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
+if str(WORKSPACE_ROOT) not in sys.path:
+    sys.path.insert(0, str(WORKSPACE_ROOT))
+
+from gpu_broker.model_router import locate_cli
+
+if __name__ == "__main__":
+    raise SystemExit(locate_cli())

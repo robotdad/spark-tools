@@ -395,11 +395,13 @@ class BrokerMcpServer:
         service: BrokerService,
         *,
         preemption_controller: DyadPreemptionController | None = None,
+        model_locator: Any = None,
         server_name: str = "ambrose-gpu-broker",
-        server_version: str = "0.5.0",
+        server_version: str = "0.8.0",
     ) -> None:
         self._service = service
         self._preemption = preemption_controller
+        self._model_locator = model_locator
         self._server_name = server_name
         self._server_version = server_version
         self._tools: dict[str, ToolSpec] = {
@@ -851,7 +853,46 @@ class BrokerMcpServer:
         ]
         if self._preemption is not None:
             specs.extend(self._build_preemption_tool_specs(read_all, lease_and_owner))
+        if self._model_locator is not None:
+            specs.append(self._build_model_locator_tool_spec(read_all))
         return specs
+
+    def _build_model_locator_tool_spec(
+        self, read_all: frozenset[ActorRole]
+    ) -> ToolSpec:
+        return ToolSpec(
+            name="gpu_locate_model",
+            description=(
+                "Read-only Fleet Model Locator: resolve a concrete model (e.g. qwen4-35b, "
+                "inkling-2-mini) or capability alias (e.g. fleet/qwen, fleet/fast, "
+                "fleet/reasoning) to the healthiest live LAN endpoint without hardcoding hosts."
+            ),
+            allowed_roles=read_all,
+            read_only_hint=True,
+            destructive_hint=False,
+            idempotent_hint=True,
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "model": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128,
+                    },
+                    "caller_host": {
+                        "type": ["string", "null"],
+                        "minLength": 1,
+                        "maxLength": 64,
+                    },
+                    "force_refresh": {
+                        "type": "boolean",
+                    },
+                },
+                "required": ["model"],
+                "additionalProperties": False,
+            },
+            handler=self._handle_locate_model,
+        )
 
     def _build_preemption_tool_specs(
         self,
@@ -961,6 +1002,17 @@ class BrokerMcpServer:
         self, actor: Actor, args: dict[str, Any]
     ) -> dict[str, Any]:
         return self._service.fleet_status(actor, host_id=args.get("host_id"))
+
+    def _handle_locate_model(
+        self, actor: Actor, args: dict[str, Any]
+    ) -> dict[str, Any]:
+        assert self._model_locator is not None
+        res = self._model_locator.locate(
+            str(args["model"]),
+            caller_host=args.get("caller_host"),
+            force_refresh=bool(args.get("force_refresh", False)),
+        )
+        return res.to_dict()
 
     def _handle_advise_placement(
         self, actor: Actor, args: dict[str, Any]
