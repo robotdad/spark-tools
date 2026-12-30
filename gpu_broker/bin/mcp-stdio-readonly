@@ -8,13 +8,11 @@ if [ "$#" -ne 0 ]; then
   exit 2
 fi
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-STATE_DIR="${GPU_BROKER_STATE_DIR:-${REPO_ROOT}/gpu_broker/state}"
-export PYTHONPATH="${REPO_ROOT}"
+WORKSPACE_ROOT="/home/robotdad/.local/share/agent-instance/infra/workspace"
+export PYTHONPATH="${WORKSPACE_ROOT}"
 export PYTHONUNBUFFERED=1
 unset GPU_BROKER_PROFILE || true
-unset GPU_BROKER_DB || true
 
-exec python3 -m gpu_broker.mcp_stdio \
+exec /usr/bin/python3 -m gpu_broker.mcp_stdio \
   --locked-profile codex-ducasse-ro \
-  --db-path "${STATE_DIR}/broker.sqlite3"
+  --db-path "${WORKSPACE_ROOT}/gpu_broker/state/broker.sqlite3"

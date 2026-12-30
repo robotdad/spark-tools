@@ -36,6 +36,7 @@ from .models import (
     JobEvidenceSource,
     JobLifecycleState,
     JobObservation,
+    ObservedCoResidentEndpoint,
     ObservedHoldMarker,
     ObservedWorker,
     TelemetryConfidence,
@@ -76,6 +77,8 @@ class HostProfile:
     shadow_guard_mode: GuardMode = GuardMode.NONE
     allowed_co_resident_services: frozenset[str] = field(default_factory=frozenset)
     protected_service_units: frozenset[str] = field(default_factory=frozenset)
+    co_resident_vllm_services: frozenset[str] = field(default_factory=frozenset)
+    co_resident_cooldown_seconds: float = 45.0
     shadow_min_mem_available_gib: float | None = None
     allow_automatic_spillover: bool = True
     is_workstation: bool = False
@@ -152,6 +155,7 @@ class SparkRawPayload:
     pid_worker_classes: Mapping[int, str] = field(default_factory=dict)
     observed_workers: tuple[ObservedWorker, ...] = ()
     observed_hold_markers: tuple[ObservedHoldMarker, ...] = ()
+    co_resident_endpoints: tuple[ObservedCoResidentEndpoint, ...] = ()
     owner_initiated_pids: frozenset[int] = field(default_factory=frozenset)
     cached_models: frozenset[str] = field(default_factory=frozenset)
     warm_models: frozenset[str] = field(default_factory=frozenset)
@@ -1319,6 +1323,8 @@ class SparkTelemetryAdapter(HostTelemetryAdapter):
             gpu_processes=gpu_processes,
             observed_workers=tuple(raw.observed_workers),
             observed_hold_markers=tuple(raw.observed_hold_markers),
+            co_resident_endpoints=tuple(raw.co_resident_endpoints),
+            co_resident_cooldown_seconds=self.profile.co_resident_cooldown_seconds,
             job_observations=job_observations,
             active_locks=frozenset(raw.active_locks),
             shadow_guard_mode=self.profile.shadow_guard_mode,

@@ -520,6 +520,26 @@ class BrokerMcpServer:
             },
             handler=self._handle_backfill_coordination,
         )
+        backfill_pool_spec = ToolSpec(
+            name="gpu_backfill_pool",
+            description=(
+                "Read-only fleet-wide backfill pool discovery for yieldable In Frame workers. "
+                "Returns all broker-policy-eligible hosts with live coordination state and "
+                "worker profiles, while explicitly excluding non-eligible hosts (e.g. machen)."
+            ),
+            allowed_roles=read_all,
+            read_only_hint=True,
+            destructive_hint=False,
+            idempotent_hint=True,
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "worker_family": {"type": "string", "enum": ["in_frame"]},
+                },
+                "additionalProperties": False,
+            },
+            handler=self._handle_backfill_pool,
+        )
 
         # --- Ordinary lease lifecycle tools (`LEASE_HOLDER`, `OWNER`) ---
         acquire_lease_props = _placement_request_properties(
@@ -820,6 +840,7 @@ class BrokerMcpServer:
             advise_placement_spec,
             list_reservations_spec,
             backfill_coordination_spec,
+            backfill_pool_spec,
             acquire_lease_spec,
             renew_lease_spec,
             release_lease_spec,
@@ -956,6 +977,14 @@ class BrokerMcpServer:
         return self._service.backfill_coordination(
             actor,
             host_id=args["host_id"],
+            worker_family=args.get("worker_family", "in_frame"),
+        )
+
+    def _handle_backfill_pool(
+        self, actor: Actor, args: dict[str, Any]
+    ) -> dict[str, Any]:
+        return self._service.backfill_pool(
+            actor,
             worker_family=args.get("worker_family", "in_frame"),
         )
 

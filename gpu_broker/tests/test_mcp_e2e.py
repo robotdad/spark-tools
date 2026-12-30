@@ -293,7 +293,7 @@ class TestMcpProtocolDiscoveryAndSecurity(unittest.TestCase):
 
         self.assertEqual(
             _tool_names(READER),
-            {"gpu_fleet_status", "gpu_advise_placement", "gpu_list_reservations", "gpu_backfill_coordination"},
+            {"gpu_fleet_status", "gpu_advise_placement", "gpu_list_reservations", "gpu_backfill_coordination", "gpu_backfill_pool"},
         )
         self.assertEqual(
             _tool_names(IN_FRAME),
@@ -302,6 +302,7 @@ class TestMcpProtocolDiscoveryAndSecurity(unittest.TestCase):
                 "gpu_advise_placement",
                 "gpu_list_reservations",
                 "gpu_backfill_coordination",
+                "gpu_backfill_pool",
                 "gpu_acquire_lease",
                 "gpu_renew_lease",
                 "gpu_release_lease",
@@ -314,6 +315,7 @@ class TestMcpProtocolDiscoveryAndSecurity(unittest.TestCase):
                 "gpu_advise_placement",
                 "gpu_list_reservations",
                 "gpu_backfill_coordination",
+                "gpu_backfill_pool",
                 "gpu_acquire_lease",
                 "gpu_renew_lease",
                 "gpu_release_lease",

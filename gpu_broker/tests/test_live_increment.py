@@ -512,6 +512,7 @@ class BackfillCoordinationAndStdioTests(unittest.TestCase):
                 "gpu_advise_placement",
                 "gpu_list_reservations",
                 "gpu_backfill_coordination",
+                "gpu_backfill_pool",
             },
         )
         coord = responses[2]["result"]["structuredContent"]["result"]

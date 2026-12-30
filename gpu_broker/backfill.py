@@ -30,6 +30,7 @@ from .models import (
 )
 
 BACKFILL_COORDINATION_SCHEMA_VERSION = "gpu-broker.backfill-coordination.v1"
+BACKFILL_POOL_SCHEMA_VERSION = "gpu-broker.backfill-pool.v1"
 
 
 def evaluate_backfill_coordination(
@@ -97,6 +98,12 @@ def evaluate_backfill_coordination(
     )
 
     reasons: list[str] = []
+    if snapshot.os == "macos" or (
+        snapshot.runtimes
+        and "in-frame" not in snapshot.runtimes
+        and "cuda" not in snapshot.runtimes
+    ):
+        reasons.append("backfill_not_permitted_by_host_policy")
     if not is_fresh:
         reasons.append(f"telemetry_{snapshot.telemetry_confidence.value}")
     if higher_priority_classes:
@@ -125,6 +132,42 @@ def evaluate_backfill_coordination(
     ]
     if active_preemption_hold_count > 0 or fresh_hold_markers:
         reasons.append("ambrose_preemption_hold_active")
+
+    # Co-resident warm vLLM endpoints (e.g. dyad vllm-qwen4 / vllm-inkling):
+    # - Protected services (never yielded or signaled by backfill).
+    # - Fail closed if any vLLM service is active on GPU without a fresh metrics probe.
+    # - Yield/hold whenever any endpoint has running/waiting requests or is within cooldown.
+    ep_by_service = {ep.service_name: ep for ep in snapshot.co_resident_endpoints}
+    vllm_gpu_services = sorted(
+        {
+            p.service_unit
+            for p in protected_procs
+            if p.service_unit and p.service_unit.startswith("vllm-")
+        }
+    )
+    vllm_metrics_unavailable = False
+    vllm_active = False
+    vllm_cooldown = False
+    for svc in vllm_gpu_services:
+        ep = ep_by_service.get(svc)
+        if ep is None or not ep.probe_ok:
+            vllm_metrics_unavailable = True
+    for ep in snapshot.co_resident_endpoints:
+        if not ep.probe_ok:
+            vllm_metrics_unavailable = True
+        elif ep.requests_running > 0 or ep.requests_waiting > 0:
+            vllm_active = True
+        elif ep.cooldown_active or (
+            ep.last_activity_age_seconds is not None
+            and -5.0 <= ep.last_activity_age_seconds < snapshot.co_resident_cooldown_seconds
+        ):
+            vllm_cooldown = True
+    if vllm_metrics_unavailable:
+        reasons.append("co_resident_vllm_metrics_unavailable")
+    if vllm_active:
+        reasons.append("co_resident_vllm_active")
+    if vllm_cooldown:
+        reasons.append("co_resident_vllm_cooldown")
 
     must_yield = bool(reasons)
     protected_unit_list = sorted(
@@ -202,6 +245,33 @@ def evaluate_backfill_coordination(
             "vram_gib": protected_vram_gib,
             "never_yield": True,
         },
+        "co_resident_endpoints": [
+            {
+                "service_name": ep.service_name,
+                "port": ep.port,
+                "probe_ok": ep.probe_ok,
+                "requests_running": ep.requests_running,
+                "requests_waiting": ep.requests_waiting,
+                "requests_total": ep.requests_total,
+                "last_activity_age_seconds": (
+                    round(ep.last_activity_age_seconds, 1)
+                    if ep.last_activity_age_seconds is not None
+                    else None
+                ),
+                "cooldown_active": bool(
+                    ep.cooldown_active
+                    or (
+                        ep.last_activity_age_seconds is not None
+                        and -5.0
+                        <= ep.last_activity_age_seconds
+                        < snapshot.co_resident_cooldown_seconds
+                    )
+                ),
+                "model_name": ep.model_name,
+            }
+            for ep in snapshot.co_resident_endpoints
+        ],
+        "co_resident_cooldown_seconds": snapshot.co_resident_cooldown_seconds,
         "yieldable_backfill": yieldable_payload,
         "non_backfill_gpu_processes": {
             "active": bool(non_backfill_procs),
@@ -228,4 +298,97 @@ def evaluate_backfill_coordination(
             "or non-backfill / interactive GPU jobs."
         ),
         "coordination_steps": coordination_steps,
+    }
+
+
+def _worker_profile_for_host(snapshot: HostSnapshot) -> str:
+    if snapshot.os == "windows":
+        return "windows_cuda_single"
+    if snapshot.host_id == "dyad":
+        return "linux_spark_pipeline"
+    return "linux_spark_single"
+
+
+def evaluate_backfill_pool(
+    *,
+    actor: Actor,
+    snapshots: Iterable[HostSnapshot],
+    active_reservations: Iterable[ReservationRecord],
+    active_preemption_holds_by_host: dict[str, int],
+    collected_at: datetime,
+    now_utc: datetime,
+    worker_family: str = "in_frame",
+) -> dict[str, Any]:
+    """Return broker-owned backfill eligibility & coordination across the entire fleet.
+
+    Eligible hosts must explicitly advertise the `in-frame` runtime capability
+    (e.g. `dyad`, `monad`, `ducasse`). Non-eligible hosts (e.g. `machen`, macOS/MLX)
+    are excluded by policy and reported under `excluded_hosts`.
+    """
+    if worker_family != "in_frame":
+        raise ValueError(f"unsupported worker_family: {worker_family!r}")
+
+    res_list = list(active_reservations)
+    eligible_hosts: list[dict[str, Any]] = []
+    excluded_hosts: list[dict[str, Any]] = []
+    ready_host_ids: list[str] = []
+
+    for snap in snapshots:
+        if "in-frame" not in snap.runtimes:
+            excluded_hosts.append(
+                {
+                    "host_id": snap.host_id,
+                    "os": snap.os,
+                    "gpu_model": snap.gpu_model,
+                    "eligible": False,
+                    "excluded_reason": "host_backfill_policy",
+                }
+            )
+            continue
+
+        coord = evaluate_backfill_coordination(
+            actor=actor,
+            snapshot=snap,
+            active_reservations=res_list,
+            collected_at=collected_at,
+            now_utc=now_utc,
+            worker_family=worker_family,
+            active_preemption_hold_count=int(
+                active_preemption_holds_by_host.get(snap.host_id, 0)
+            ),
+        )
+        entry = {
+            "host_id": snap.host_id,
+            "os": snap.os,
+            "gpu_model": snap.gpu_model,
+            "is_workstation": snap.is_workstation,
+            "eligible": True,
+            "worker_profile": _worker_profile_for_host(snap),
+            "telemetry_confidence": coord["telemetry_confidence"],
+            "recommended_action": coord["recommended_action"],
+            "safe_to_resume": coord["safe_to_resume"],
+            "reasons": coord["reasons"],
+            "host_headroom": coord["host_headroom"],
+            "gpu_release_verification": coord["gpu_release_verification"],
+            "coordination": coord,
+        }
+        eligible_hosts.append(entry)
+        if coord["recommended_action"] == "safe_to_run" and coord["safe_to_resume"]:
+            ready_host_ids.append(snap.host_id)
+
+    # Prefer dedicated compute nodes over interactive workstations when ordering ready hosts.
+    eligible_hosts.sort(key=lambda h: (bool(h["is_workstation"]), h["host_id"]))
+    ready_order = [
+        h["host_id"]
+        for h in eligible_hosts
+        if h["host_id"] in ready_host_ids
+    ]
+
+    return {
+        "schema_version": BACKFILL_POOL_SCHEMA_VERSION,
+        "collected_at": iso_utc(collected_at),
+        "worker_family": worker_family,
+        "ready_host_ids": ready_order,
+        "eligible_hosts": eligible_hosts,
+        "excluded_hosts": excluded_hosts,
     }

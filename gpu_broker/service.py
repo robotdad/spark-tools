@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-from .backfill import evaluate_backfill_coordination
+from .backfill import evaluate_backfill_coordination, evaluate_backfill_pool
 from .contracts import format_shadow_cauldron_response
 from .lifecycle import credible_eta_for, evaluate_reservation
 from .models import (
@@ -403,13 +403,13 @@ class BrokerService:
             raise ValueError(f"unknown host_id: {host_id!r}")
         active = self._store.list_reservations(include_inactive=False, host_id=host_id)
         active_preempt_holds = 0
-        if host_id == "dyad":
+        if host_id:
             try:
                 now_iso = iso_utc(now_utc)
                 row = self._store._conn.execute(
                     "SELECT COUNT(*) AS cnt FROM preemption_holds "
-                    "WHERE host_id = 'dyad' AND state = 'active' AND expires_at > ?;",
-                    (now_iso,),
+                    "WHERE host_id = ? AND state = 'active' AND expires_at > ?;",
+                    (host_id, now_iso),
                 ).fetchone()
                 if row is not None:
                     active_preempt_holds = int(row["cnt"])
@@ -423,6 +423,38 @@ class BrokerService:
             now_utc=now_utc,
             worker_family=worker_family,
             active_preemption_hold_count=active_preempt_holds,
+        )
+
+    def backfill_pool(
+        self,
+        actor: Actor,
+        *,
+        worker_family: str = "in_frame",
+    ) -> dict[str, Any]:
+        """Discover all policy-eligible backfill hosts and live coordination state."""
+        now_utc = self.now()
+        report = self._telemetry.collect(now_utc)
+        active = self._store.list_reservations(include_inactive=False)
+        holds_by_host: dict[str, int] = {}
+        try:
+            now_iso = iso_utc(now_utc)
+            rows = self._store._conn.execute(
+                "SELECT host_id, COUNT(*) AS cnt FROM preemption_holds "
+                "WHERE state = 'active' AND expires_at > ? GROUP BY host_id;",
+                (now_iso,),
+            ).fetchall()
+            for row in rows:
+                holds_by_host[str(row["host_id"])] = int(row["cnt"])
+        except Exception:
+            holds_by_host = {}
+        return evaluate_backfill_pool(
+            actor=actor,
+            snapshots=report.snapshots,
+            active_reservations=active,
+            active_preemption_holds_by_host=holds_by_host,
+            collected_at=report.collected_at,
+            now_utc=now_utc,
+            worker_family=worker_family,
         )
 
     def list_reservations(

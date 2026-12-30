@@ -164,6 +164,21 @@ class ObservedHoldMarker:
 
 
 @dataclass(frozen=True)
+class ObservedCoResidentEndpoint:
+    """Read-only observation of a co-resident warm inference endpoint (e.g. vLLM)."""
+
+    service_name: str
+    port: int
+    probe_ok: bool
+    requests_running: int = 0
+    requests_waiting: int = 0
+    requests_total: int | None = None
+    last_activity_age_seconds: float | None = None
+    cooldown_active: bool = False
+    model_name: str | None = None
+
+
+@dataclass(frozen=True)
 class ObservedWorker:
     """Privacy-minimal observation of a known background/backfill worker process.
 
@@ -229,6 +244,8 @@ class HostSnapshot:
     gpu_processes: tuple[GpuProcess, ...] = ()
     observed_workers: tuple[ObservedWorker, ...] = ()
     observed_hold_markers: tuple[ObservedHoldMarker, ...] = ()
+    co_resident_endpoints: tuple[ObservedCoResidentEndpoint, ...] = ()
+    co_resident_cooldown_seconds: float = 45.0
     job_observations: tuple[JobObservation, ...] = ()
     active_locks: frozenset[str] = field(default_factory=frozenset)
     shadow_guard_mode: GuardMode = GuardMode.NONE
