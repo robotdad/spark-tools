@@ -1,22 +1,27 @@
 """Fleet Model Locator & OpenAI-Compatible Fleet LLM Router ("Qwen in the Fleet").
 
 Eliminates hardcoded `host:port` ("on monad", "on dyad") endpoints across
-Amplifier / Constellation agents, local tools, and home apps by providing:
+Amplifier / Constellation agents, Codex CLI, Antigravity, local tools, and
+home apps by providing:
 
 1. **Direct-Connect Model Locator (`FleetModelLocator`, CLI `fleet-locate`,
    HTTP `GET /api/locate/<model>`, MCP `gpu_locate_model`)**:
    Resolves concrete models (`qwen4-35b`, `inkling-2-mini`, `nemochonk-nano`)
-   and fleet capability aliases (`fleet/qwen`, `fleet/fast`, `fleet/reasoning`,
-   `fleet/tool-calling`, `fleet/inkling`, `fleet/heavy`) to the healthiest live
-   LAN endpoint using live `/v1/models` probes, active preemption holds /
-   operator overrides, `machen` readiness gating, and in-flight load.
+   and fleet capability aliases (`fleet/coding`, `fleet/coding-heavy`,
+   `fleet/qwen`, `fleet/fast`, `fleet/reasoning`, `fleet/tool-calling`,
+   `fleet/inkling`, `fleet/heavy`) to the healthiest live LAN endpoint using
+   live `/v1/models` probes, active preemption holds / operator overrides,
+   `machen` readiness gating, and in-flight load.
 
 2. **OpenAI-Compatible Fleet Router (`fleet-router`, default `0.0.0.0:8460`,
    LAN URL `http://ambrose.home.lan:8460/v1`)**:
-   Exposes standard `/v1/models`, `/v1/chat/completions`, `/v1/completions`,
-   and `/v1/responses` so any OpenAI-compatible client configures ONE stable
-   fleet URL (`http://ambrose.home.lan:8460/v1`) and model (`qwen4-35b` or
-   `fleet/qwen`). Streams SSE token-by-token via `read1()`, preserves real
+   Exposes standard `/v1/models`, `/v1/models/<id>`, `/v1/chat/completions`,
+   `/v1/completions`, `/v1/responses`, and `/tokenize` (plus `/llms.txt` /
+   `/guide` for instant agent onboarding) so any OpenAI-compatible client
+   configures ONE stable fleet URL (`http://ambrose.home.lan:8460/v1`) and
+   alias (`fleet/coding`, `fleet/qwen`, etc.). Preserves upstream `max_model_len`
+   and `root` model metadata, normalizes incompatible `reasoning_effort` values
+   per concrete model, streams SSE token-by-token via `read1()`, preserves real
    upstream HTTP status codes (never masks 4xx/5xx as 200), and automatically
    fails over pre-header if a primary candidate is mid-migration.
 """
@@ -29,11 +34,9 @@ import http.client
 import ipaddress
 import json
 import os
-import sqlite3
 import sys
 import threading
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
@@ -50,6 +53,8 @@ from .preemption import PreemptionStore
 ROUTER_SCHEMA_VERSION = "gpu-broker.model-router.v1"
 DEFAULT_ROUTER_PORT = int(os.environ.get("FLEET_ROUTER_PORT", "8460"))
 DEFAULT_ROUTER_BIND = os.environ.get("FLEET_ROUTER_BIND", "0.0.0.0")
+DEFAULT_ROUTER_LAN_URL = os.environ.get("FLEET_ROUTER_LAN_URL", "http://ambrose.home.lan:8460")
+DEFAULT_ROUTER_TS_URL = os.environ.get("FLEET_ROUTER_TS_URL", "")
 DEFAULT_PROBE_CACHE_TTL_S = float(os.environ.get("FLEET_LOCATOR_CACHE_TTL_S", "5.0"))
 DEFAULT_PROBE_TIMEOUT_S = float(os.environ.get("FLEET_LOCATOR_PROBE_TIMEOUT_S", "1.5"))
 DEFAULT_UPSTREAM_TIMEOUT_S = float(os.environ.get("FLEET_ROUTER_UPSTREAM_TIMEOUT_S", "600.0"))
@@ -74,7 +79,11 @@ ALLOWED_CLIENT_NETWORKS: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ..
 )
 
 # Fleet capability aliases -> ordered preference list of concrete model IDs.
+# Note: coding aliases intentionally exclude inkling-2-mini so multi-step tool-calling
+# coding agents never silently fail over to a non-coding fast/chat model.
 DEFAULT_MODEL_ALIASES: dict[str, tuple[str, ...]] = {
+    "fleet/coding": ("qwen4-35b", "nemochonk-nano"),
+    "fleet/coding-heavy": ("nemochonk-nano", "qwen4-35b"),
     "fleet/qwen": ("qwen4-35b", "inkling-2-mini"),
     "qwen": ("qwen4-35b", "inkling-2-mini"),
     "fleet/default": ("qwen4-35b", "inkling-2-mini"),
@@ -86,6 +95,70 @@ DEFAULT_MODEL_ALIASES: dict[str, tuple[str, ...]] = {
     "fleet/heavy": ("nemochonk-nano", "qwen4-35b"),
     "fleet/nemochonk": ("nemochonk-nano", "qwen4-35b"),
 }
+
+# Verified live vLLM reasoning_effort compatibility mappings per concrete model.
+# - qwen4-35b accepts ('none', 'low', 'high', 'xhigh') through vLLM; rejects 'medium', 'minimal', 'off', 'max'.
+# - Other vLLM models accept ('none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'); reject 'off'.
+MODEL_REASONING_EFFORT_MAP: dict[str, dict[str, str]] = {
+    "qwen4-35b": {
+        "off": "none",
+        "minimal": "low",
+        "medium": "low",
+        "max": "xhigh",
+    },
+    "*": {
+        "off": "none",
+    },
+}
+
+ALIAS_DESCRIPTIONS: dict[str, str] = {
+    "fleet/coding": "Primary local coding & agentic tool-calling (qwen4-35b, fallback nemochonk-nano; never inkling)",
+    "fleet/coding-heavy": "Heavier local coding/reasoning when nemochonk-nano is warm, else qwen4-35b",
+    "fleet/qwen": "Always-warm Qwen4-35B-A3B general reasoning & tool calling (~85 tok/s on Spark)",
+    "fleet/tool-calling": "Verified strict-schema tool calling (qwen4-35b)",
+    "fleet/reasoning": "General local reasoning (qwen4-35b)",
+    "fleet/default": "Default fleet LLM (qwen4-35b)",
+    "fleet/fast": "Fast/cheap summarization, triage, & prose (inkling-2-mini; avoid for deep coding tool loops)",
+    "fleet/heavy": "Heaviest warm local model (nemochonk-nano when loaded, else qwen4-35b)",
+}
+
+
+def normalize_request_for_model(
+    req_json: dict[str, Any],
+    resolved_model: str,
+) -> tuple[dict[str, Any], str | None]:
+    """Normalize model-specific parameter quirks (e.g. reasoning_effort) cleanly.
+
+    Returns (possibly-copied request dict, optional mapping note like 'medium->low').
+    """
+    effort_map = MODEL_REASONING_EFFORT_MAP.get(resolved_model, MODEL_REASONING_EFFORT_MAP["*"])
+    updated = req_json
+    mapping_note: str | None = None
+
+    # 1. Chat Completions style: top-level "reasoning_effort": "medium"
+    top_eff = req_json.get("reasoning_effort")
+    if isinstance(top_eff, str):
+        mapped = effort_map.get(top_eff.lower())
+        if mapped and mapped != top_eff:
+            updated = dict(req_json)
+            updated["reasoning_effort"] = mapped
+            mapping_note = f"{top_eff}->{mapped}"
+
+    # 2. Responses API style: "reasoning": {"effort": "medium", ...}
+    reasoning_obj = updated.get("reasoning")
+    if isinstance(reasoning_obj, dict):
+        nested_eff = reasoning_obj.get("effort")
+        if isinstance(nested_eff, str):
+            mapped = effort_map.get(nested_eff.lower())
+            if mapped and mapped != nested_eff:
+                if updated is req_json:
+                    updated = dict(req_json)
+                new_reasoning = dict(reasoning_obj)
+                new_reasoning["effort"] = mapped
+                updated["reasoning"] = new_reasoning
+                mapping_note = f"{nested_eff}->{mapped}"
+
+    return updated, mapping_note
 
 
 def _utc_now() -> datetime:
@@ -177,6 +250,7 @@ class ProbedEndpoint:
     candidate: CandidateEndpoint
     healthy: bool
     served_models: tuple[str, ...] = ()
+    model_metadata: dict[str, dict[str, Any]] = field(default_factory=dict)
     ready_gate_ok: bool = True
     ready_gate_reason: str = "ok"
     held_or_overridden: bool = False
@@ -218,21 +292,35 @@ class LocateResult:
         }
 
 
-def _default_models_fetcher(base_url: str, timeout: float) -> tuple[bool, tuple[str, ...], str | None]:
+def _default_models_fetcher(
+    base_url: str,
+    timeout: float,
+) -> tuple[bool, tuple[str, ...], dict[str, dict[str, Any]], str | None]:
     url = f"{base_url.rstrip('/')}/models"
     try:
         req = urllib.request.Request(url, headers={"Accept": "application/json"})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             if resp.status != 200:
-                return False, (), f"http_{resp.status}"
+                return False, (), {}, f"http_{resp.status}"
             payload = json.loads(resp.read().decode("utf-8", errors="replace"))
         items = payload.get("data") or []
-        models = tuple(
-            str(m["id"]) for m in items if isinstance(m, dict) and m.get("id")
-        )
-        return True, models, None
+        models: list[str] = []
+        meta: dict[str, dict[str, Any]] = {}
+        for m in items:
+            if not isinstance(m, dict) or not m.get("id"):
+                continue
+            mid = str(m["id"])
+            models.append(mid)
+            card_meta: dict[str, Any] = {}
+            if isinstance(m.get("max_model_len"), int) and not isinstance(m.get("max_model_len"), bool):
+                card_meta["max_model_len"] = m["max_model_len"]
+            if isinstance(m.get("root"), str) and m["root"]:
+                card_meta["root"] = m["root"]
+            if card_meta:
+                meta[mid] = card_meta
+        return True, tuple(models), meta, None
     except Exception as exc:
-        return False, (), f"{type(exc).__name__}"
+        return False, (), {}, f"{type(exc).__name__}"
 
 
 def _default_machen_readiness_fetcher(timeout: float = 1.2) -> dict[str, Any] | None:
@@ -256,7 +344,7 @@ class FleetModelLocator:
         db_path: Path | None = None,
         candidates: Sequence[CandidateEndpoint] | None = None,
         aliases: dict[str, tuple[str, ...]] | None = None,
-        models_fetcher: Callable[[str, float], tuple[bool, tuple[str, ...], str | None]] | None = None,
+        models_fetcher: Callable[[str, float], tuple[Any, ...]] | None = None,
         machen_readiness_fetcher: Callable[[], dict[str, Any] | None] | None = None,
         cache_ttl_s: float = DEFAULT_PROBE_CACHE_TTL_S,
         probe_timeout_s: float = DEFAULT_PROBE_TIMEOUT_S,
@@ -298,6 +386,7 @@ class FleetModelLocator:
                     candidate=prev.candidate,
                     healthy=False,
                     served_models=(),
+                    model_metadata={},
                     ready_gate_ok=prev.ready_gate_ok,
                     ready_gate_reason=prev.ready_gate_reason,
                     held_or_overridden=prev.held_or_overridden,
@@ -322,6 +411,17 @@ class FleetModelLocator:
         except Exception:
             pass
         return blocked
+
+    def _fetch_models(
+        self,
+        base_url: str,
+    ) -> tuple[bool, tuple[str, ...], dict[str, dict[str, Any]], str | None]:
+        res = self._models_fetcher(base_url, self._probe_timeout_s)
+        if len(res) == 4:
+            ok, served, meta, err = res
+            return bool(ok), tuple(served), dict(meta or {}), err
+        ok, served, err = res  # backwards-compatible 3-tuple for custom test fetchers
+        return bool(ok), tuple(served), {}, err
 
     def _probe_single(
         self,
@@ -379,12 +479,13 @@ class FleetModelLocator:
             )
 
         t0 = time.monotonic()
-        ok, served, err = self._models_fetcher(cand.base_url, self._probe_timeout_s)
+        ok, served, meta, err = self._fetch_models(cand.base_url)
         latency_ms = round((time.monotonic() - t0) * 1000.0, 1)
         return ProbedEndpoint(
             candidate=cand,
             healthy=ok,
             served_models=served,
+            model_metadata=meta,
             ready_gate_ok=ready_ok,
             ready_gate_reason=ready_reason,
             held_or_overridden=held,
@@ -600,11 +701,25 @@ class FleetModelLocator:
         probed = self.refresh(force=force_refresh)
         now_epoch = int(time.time())
         model_hosts: dict[str, list[dict[str, Any]]] = {}
+        model_meta: dict[str, dict[str, Any]] = {}
 
         for p in probed:
             if not p.healthy:
                 continue
             for mid in p.served_models:
+                m_meta = p.model_metadata.get(mid) or {}
+                if m_meta:
+                    merged = model_meta.setdefault(mid, {})
+                    if "root" in m_meta and "root" not in merged:
+                        merged["root"] = m_meta["root"]
+                    if "max_model_len" in m_meta:
+                        prev_len = merged.get("max_model_len")
+                        # Conservative minimum across hosts serving the same model ID
+                        merged["max_model_len"] = (
+                            m_meta["max_model_len"]
+                            if prev_len is None
+                            else min(prev_len, m_meta["max_model_len"])
+                        )
                 model_hosts.setdefault(mid, []).append(
                     {
                         "host_id": p.candidate.host_id,
@@ -613,36 +728,45 @@ class FleetModelLocator:
                         "held": p.held_or_overridden,
                         "in_flight": self.in_flight_count(p.candidate.base_url),
                         "latency_ms": p.latency_ms,
+                        **({k: m_meta[k] for k in ("max_model_len", "root") if k in m_meta}),
                     }
                 )
 
         openai_items: list[dict[str, Any]] = []
         for mid in sorted(model_hosts):
-            openai_items.append(
-                {
-                    "id": mid,
-                    "object": "model",
-                    "created": now_epoch,
-                    "owned_by": "fleet-gpu-broker",
-                    "fleet_hosts": [h["host_id"] for h in model_hosts[mid]],
-                }
-            )
+            card: dict[str, Any] = {
+                "id": mid,
+                "object": "model",
+                "created": now_epoch,
+                "owned_by": "fleet-gpu-broker",
+                "fleet_hosts": [h["host_id"] for h in model_hosts[mid]],
+            }
+            if mid in model_meta:
+                if "max_model_len" in model_meta[mid]:
+                    card["max_model_len"] = model_meta[mid]["max_model_len"]
+                if "root" in model_meta[mid]:
+                    card["root"] = model_meta[mid]["root"]
+            openai_items.append(card)
 
         # Surface fleet aliases that currently resolve to at least one live model.
         for alias in sorted(self.aliases):
             targets = self.aliases[alias]
             live_target = next((t for t in targets if t in model_hosts), None)
             if live_target is not None:
-                openai_items.append(
-                    {
-                        "id": alias,
-                        "object": "model",
-                        "created": now_epoch,
-                        "owned_by": "fleet-gpu-broker-alias",
-                        "resolves_to": live_target,
-                        "fleet_hosts": [h["host_id"] for h in model_hosts[live_target]],
-                    }
-                )
+                alias_card: dict[str, Any] = {
+                    "id": alias,
+                    "object": "model",
+                    "created": now_epoch,
+                    "owned_by": "fleet-gpu-broker-alias",
+                    "resolves_to": live_target,
+                    "fleet_hosts": [h["host_id"] for h in model_hosts[live_target]],
+                }
+                if live_target in model_meta:
+                    if "max_model_len" in model_meta[live_target]:
+                        alias_card["max_model_len"] = model_meta[live_target]["max_model_len"]
+                    if "root" in model_meta[live_target]:
+                        alias_card["root"] = model_meta[live_target]["root"]
+                openai_items.append(alias_card)
 
         diagnostics = [
             {
@@ -666,9 +790,172 @@ class FleetModelLocator:
         return {
             "openai_models": {"object": "list", "data": openai_items},
             "live_models": model_hosts,
+            "model_metadata": model_meta,
             "endpoints": diagnostics,
             "observed_at": iso_utc(_utc_now()),
         }
+
+
+def render_agent_guide_markdown(
+    fleet_info: dict[str, Any],
+    *,
+    lan_origin: str = DEFAULT_ROUTER_LAN_URL,
+    ts_origin: str = DEFAULT_ROUTER_TS_URL,
+) -> str:
+    """Render a self-contained, agent-consumable Markdown guide with live fleet state."""
+    cards = fleet_info.get("openai_models", {}).get("data", [])
+    concrete = [c for c in cards if c.get("owned_by") == "fleet-gpu-broker"]
+    aliases = [c for c in cards if c.get("owned_by") == "fleet-gpu-broker-alias"]
+
+    live_rows: list[str] = []
+    for c in concrete:
+        ctx = c.get("max_model_len", "unknown")
+        root = c.get("root", "—")
+        hosts = ", ".join(c.get("fleet_hosts") or [])
+        live_rows.append(f"| `{c['id']}` | `{root}` | `{ctx}` | `{hosts}` |")
+    if not live_rows:
+        live_rows.append("| *(none currently warm)* | — | — | — |")
+
+    alias_rows: list[str] = []
+    priority_aliases = (
+        "fleet/coding",
+        "fleet/coding-heavy",
+        "fleet/qwen",
+        "fleet/tool-calling",
+        "fleet/reasoning",
+        "fleet/fast",
+        "fleet/default",
+    )
+    alias_by_id = {a["id"]: a for a in aliases}
+    shown: set[str] = set()
+    for aid in priority_aliases:
+        a = alias_by_id.get(aid)
+        if a is None:
+            continue
+        shown.add(aid)
+        ctx = a.get("max_model_len", "—")
+        hosts = ", ".join(a.get("fleet_hosts") or [])
+        desc = ALIAS_DESCRIPTIONS.get(aid, "Fleet alias")
+        alias_rows.append(f"| `{aid}` | `{a.get('resolves_to', '—')}` | `{ctx}` | `{hosts}` | {desc} |")
+    for a in aliases:
+        if a["id"] in shown:
+            continue
+        ctx = a.get("max_model_len", "—")
+        hosts = ", ".join(a.get("fleet_hosts") or [])
+        desc = ALIAS_DESCRIPTIONS.get(a["id"], "Fleet alias")
+        alias_rows.append(f"| `{a['id']}` | `{a.get('resolves_to', '—')}` | `{ctx}` | `{hosts}` | {desc} |")
+    if not alias_rows:
+        alias_rows.append("| *(no live aliases)* | — | — | — | — |")
+
+    observed = fleet_info.get("observed_at", "")
+    lan_v1 = f"{lan_origin.rstrip('/')}/v1"
+    ts_line = ""
+    if ts_origin.strip():
+        ts_v1 = f"{ts_origin.strip().rstrip('/')}/v1"
+        ts_line = f"\n- **Tailscale Base URL (roaming):** `{ts_v1}`"
+
+    return f"""# Home Lab Fleet LLM Router — Agent & Client Guide
+
+Use this single stable OpenAI-compatible router instead of hardcoding any GPU host or port (`dyad`, `monad`, etc.). The router automatically picks the healthiest warm GPU backend, handles failover/holds, streams SSE without buffering, passes through `max_model_len`, proxies `/tokenize`, and normalizes `reasoning_effort` per model.
+
+## Connection Details
+
+- **LAN Base URL (preferred):** `{lan_v1}`{ts_line}
+- **API Key:** `EMPTY` (any non-empty dummy string works; access is restricted by private LAN + Tailscale ACL)
+- **Live Guide URL:** `{lan_origin.rstrip('/')}/llms.txt`
+- **Supported Endpoints:**
+  - `GET /v1/models` and `GET /v1/models/<id>` (includes `max_model_len`, `root`, `resolves_to`, `fleet_hosts`)
+  - `POST /v1/responses` (OpenAI Responses API, SSE streaming supported)
+  - `POST /v1/chat/completions` (OpenAI Chat Completions API, SSE streaming supported)
+  - `POST /v1/completions`
+  - `POST /tokenize` (vLLM exact token counting; rewrites `fleet/*` aliases automatically)
+  - `GET /api/locate/<model>` (direct-connect locator JSON; add `?caller_host=machen` for zero-hop local oMLX)
+  - `GET /fleet/status` or `GET /api/models` (full live diagnostics)
+  - `GET /healthz`
+
+## Currently Live Models (observed `{observed}`)
+
+| Concrete Model | Checkpoint (`root`) | Context (`max_model_len`) | Warm Hosts |
+|---|---|---|---|
+{chr(10).join(live_rows)}
+
+## Recommended Fleet Aliases (always prefer aliases over concrete names)
+
+| Alias | Resolves To Now | Context | Hosts | Best Use |
+|---|---|---|---|---|
+{chr(10).join(alias_rows)}
+
+### Model Selection Rules
+1. **For coding, repo exploration, tests, & tool-calling agents:** use **`fleet/coding`** (`qwen4-35b`, `64K` context, ~85 tok/s on Spark). It intentionally never falls back to `inkling-2-mini`.
+2. **For heavier local reasoning when available:** use **`fleet/coding-heavy`** (routes to `nemochonk-nano` when warm, else `qwen4-35b`).
+3. **For cheap/fast summarization, classification, or prose:** use **`fleet/fast`** (`inkling-2-mini`). **Do not** use `fleet/fast` or `inkling-2-mini` for complex multi-step coding tool loops.
+4. **Reasoning effort:** The router automatically normalizes unsupported values (`medium` / `minimal` -> `low`, `off` -> `none`, `max` -> `xhigh` on `qwen4-35b`) and reports any rewrite in the `X-Fleet-Reasoning-Mapped` response header. Valid native `qwen4-35b` values are `none`, `low`, `high`, `xhigh`.
+5. **Routing observability:** Every proxied response includes `X-Fleet-Host`, `X-Fleet-Model`, `X-Fleet-Runtime`, and `X-Fleet-Route-Ms`.
+
+---
+
+## Drop-In Client Configs
+
+### 1. Codex CLI (`~/.codex/fleet.config.toml`)
+Create a self-contained Profile V2 file at `~/.codex/fleet.config.toml` (verified with `codex-cli 0.154.0 --strict-config` — no edits to `~/.codex/config.toml` and no API key env var needed):
+```toml
+model_provider = "fleet"
+model = "fleet/coding"
+model_context_window = 65536
+model_reasoning_effort = "low"
+
+[model_providers.fleet]
+name = "Home Lab Fleet LLM"
+base_url = "{lan_v1}"
+wire_api = "responses"
+requires_openai_auth = false
+```
+Run with:
+```bash
+codex -p fleet
+```
+*(Note: Older Codex CLI builds prior to Profile V2 do not read `<name>.config.toml`; on legacy builds, put `[model_providers.fleet]` and `[profiles.fleet]` in `~/.codex/config.toml` with `env_key = "FLEET_LLM_API_KEY"` and `export FLEET_LLM_API_KEY=EMPTY`.)*
+
+### 2. Amplifier (`provider-vllm` in `settings.yaml`)
+```yaml
+providers:
+  - module: provider-vllm
+    config:
+      base_url: {lan_v1}
+      api_key: EMPTY
+      default_model: fleet/coding
+```
+*(Both `GET /v1/models` `max_model_len` discovery and `POST /tokenize` exact token counting work natively through this router.)*
+
+### 3. Antigravity / OpenAI-Compatible IDE & Agent Clients
+Configure a custom **OpenAI-compatible** provider with:
+- **Base URL:** `{lan_v1}`
+- **API Key:** `EMPTY`
+- **Model ID:** `fleet/coding` (or `fleet/fast` for lightweight non-tool tasks)
+- **API Mode:** `Responses API` (`/v1/responses`) or `Chat Completions` (`/v1/chat/completions`) — both work with streaming and tool calling.
+- **Context Window:** `65536` (auto-discovered from `/v1/models` `max_model_len`).
+
+### 4. Python OpenAI SDK
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="{lan_v1}", api_key="EMPTY")
+resp = client.responses.create(
+    model="fleet/coding",
+    input="Write a one-line Python function to flatten nested lists.",
+    reasoning={{"effort": "low"}},
+)
+print(resp.output_text)
+```
+
+### 5. Quick Verification (`curl`)
+```bash
+curl -s {lan_v1}/models | jq '.data[] | {{id, resolves_to, max_model_len, fleet_hosts}}'
+curl -s {lan_v1}/responses \\
+  -H 'Content-Type: application/json' \\
+  -d '{{"model":"fleet/coding","input":"Reply with OK","reasoning":{{"effort":"low"}}}}'
+```
+"""
 
 
 # ---------------------------------------------------------------------------
@@ -682,6 +969,8 @@ def make_router_handler(
     db_path: Path,
     upstream_timeout_s: float = DEFAULT_UPSTREAM_TIMEOUT_S,
     allow_client_check: Callable[[str], bool] = is_allowed_client_ip,
+    lan_origin: str = DEFAULT_ROUTER_LAN_URL,
+    ts_origin: str = DEFAULT_ROUTER_TS_URL,
 ) -> type[BaseHTTPRequestHandler]:
     reconciler_store = ReconcilerStore(db_path)
 
@@ -701,6 +990,11 @@ def make_router_handler(
                 return False
             return True
 
+        def _send_cors_headers(self) -> None:
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept")
+
         def _send_json(
             self,
             code: int,
@@ -713,11 +1007,38 @@ def make_router_handler(
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("Connection", "close")
+            self._send_cors_headers()
             if extra_headers:
                 for k, v in extra_headers.items():
                     self.send_header(k, v)
             self.end_headers()
             self.wfile.write(body)
+
+        def _send_text(
+            self,
+            code: int,
+            text: str,
+            *,
+            content_type: str = "text/markdown; charset=utf-8",
+        ) -> None:
+            body = text.encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self._send_cors_headers()
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_OPTIONS(self) -> None:  # noqa: N802
+            if not self._check_acl():
+                return
+            self.send_response(204)
+            self._send_cors_headers()
+            self.send_header("Content-Length", "0")
+            self.send_header("Connection", "close")
+            self.end_headers()
 
         def do_GET(self) -> None:  # noqa: N802
             if not self._check_acl():
@@ -725,6 +1046,16 @@ def make_router_handler(
             parsed = urllib.parse.urlsplit(self.path)
             path = parsed.path
             qs = urllib.parse.parse_qs(parsed.query)
+
+            if path in ("/", "/llms.txt", "/guide", "/guide.md"):
+                info = locator.list_fleet_models(force_refresh="refresh" in qs)
+                md = render_agent_guide_markdown(
+                    info,
+                    lan_origin=lan_origin,
+                    ts_origin=ts_origin,
+                )
+                self._send_text(200, md, content_type="text/markdown; charset=utf-8")
+                return
 
             if path in ("/health", "/healthz"):
                 info = locator.list_fleet_models()
@@ -747,7 +1078,24 @@ def make_router_handler(
                 self._send_json(200, info["openai_models"])
                 return
 
-            if path == "/api/models":
+            if path.startswith("/v1/models/") or path.startswith("/models/"):
+                prefix = "/v1/models/" if path.startswith("/v1/models/") else "/models/"
+                model_id = urllib.parse.unquote(path[len(prefix):]).strip("/")
+                if not model_id:
+                    self._send_json(400, {"error": {"message": "missing model id", "type": "invalid_request_error"}})
+                    return
+                info = locator.list_fleet_models()
+                for card in info["openai_models"]["data"]:
+                    if card.get("id") == model_id:
+                        self._send_json(200, card)
+                        return
+                self._send_json(
+                    404,
+                    {"error": {"message": f"model '{model_id}' not currently live on fleet", "type": "invalid_request_error"}},
+                )
+                return
+
+            if path in ("/api/models", "/fleet/status"):
                 info = locator.list_fleet_models(force_refresh="refresh" in qs)
                 self._send_json(200, info)
                 return
@@ -777,7 +1125,8 @@ def make_router_handler(
                 return
             parsed = urllib.parse.urlsplit(self.path)
             path = parsed.path
-            if path not in ("/v1/chat/completions", "/v1/completions", "/v1/responses"):
+            is_tokenize = path in ("/tokenize", "/v1/tokenize")
+            if not is_tokenize and path not in ("/v1/chat/completions", "/v1/completions", "/v1/responses"):
                 self._send_json(
                     404,
                     {"error": {"message": f"unsupported POST route {path}", "type": "not_found"}},
@@ -799,11 +1148,20 @@ def make_router_handler(
             except Exception:
                 self._send_json(400, {"error": {"message": "request body must be valid JSON", "type": "invalid_request_error"}})
                 return
-            if not isinstance(req_json, dict) or not req_json.get("model"):
-                self._send_json(400, {"error": {"message": "missing required 'model' field", "type": "invalid_request_error"}})
+            if not isinstance(req_json, dict):
+                self._send_json(400, {"error": {"message": "request body must be a JSON object", "type": "invalid_request_error"}})
                 return
 
-            requested_model = str(req_json["model"])
+            raw_model_field = req_json.get("model")
+            if not raw_model_field:
+                if is_tokenize:
+                    requested_model = "fleet/default"
+                else:
+                    self._send_json(400, {"error": {"message": "missing required 'model' field", "type": "invalid_request_error"}})
+                    return
+            else:
+                requested_model = str(raw_model_field)
+
             candidates = locator.ranked_candidates(requested_model)
             if not candidates:
                 # One forced refresh in case a model just came up within the last 5s cache window.
@@ -821,7 +1179,7 @@ def make_router_handler(
                 )
                 return
 
-            upstream_subpath = path[len("/v1"):]  # e.g. /chat/completions
+            upstream_subpath = "" if is_tokenize else path[len("/v1"):]  # e.g. /chat/completions
             last_error = "no_candidates"
             t_route_start = time.monotonic()
 
@@ -831,9 +1189,19 @@ def make_router_handler(
                 host_id = str(cand["host_id"])
                 runtime = str(cand["runtime"])
 
-                # Rewrite alias model name -> concrete upstream model ID cleanly.
-                if resolved_model != requested_model:
-                    forwarded_obj = dict(req_json)
+                # Normalize model-specific parameters & rewrite alias -> concrete upstream model ID.
+                normalized_obj, reasoning_mapped = (
+                    (req_json, None)
+                    if is_tokenize
+                    else normalize_request_for_model(req_json, resolved_model)
+                )
+                need_reencode = (
+                    resolved_model != requested_model
+                    or not raw_model_field
+                    or reasoning_mapped is not None
+                )
+                if need_reencode:
+                    forwarded_obj = dict(normalized_obj)
                     forwarded_obj["model"] = resolved_model
                     upstream_body = json.dumps(forwarded_obj).encode("utf-8")
                 else:
@@ -843,7 +1211,12 @@ def make_router_handler(
                 target_host = u.hostname or "127.0.0.1"
                 target_port = u.port or (443 if u.scheme == "https" else 80)
                 base_prefix = u.path.rstrip("/")
-                target_path = f"{base_prefix}{upstream_subpath}"
+                if is_tokenize:
+                    # vLLM exposes POST /tokenize at the server root, not under /v1.
+                    origin_prefix = base_prefix[:-3] if base_prefix.endswith("/v1") else base_prefix
+                    target_path = f"{origin_prefix}/tokenize"
+                else:
+                    target_path = f"{base_prefix}{upstream_subpath}"
                 if parsed.query:
                     target_path = f"{target_path}?{parsed.query}"
 
@@ -880,11 +1253,14 @@ def make_router_handler(
                         self.send_header("Content-Length", resp_cl)
                     self.send_header("Cache-Control", "no-cache")
                     self.send_header("Connection", "close")
+                    self._send_cors_headers()
                     self.send_header("X-Fleet-Host", host_id)
                     self.send_header("X-Fleet-Model", resolved_model)
                     self.send_header("X-Fleet-Requested-Model", requested_model)
                     self.send_header("X-Fleet-Runtime", runtime)
                     self.send_header("X-Fleet-Route-Ms", str(route_ms))
+                    if reasoning_mapped is not None:
+                        self.send_header("X-Fleet-Reasoning-Mapped", reasoning_mapped)
                     self.end_headers()
                     headers_sent = True
 
@@ -938,7 +1314,7 @@ def serve_router(
     locator = FleetModelLocator(db_path=resolved_db)
     handler = make_router_handler(locator, db_path=resolved_db)
     server = FleetRouterServer((bind, port), handler)
-    print(f"fleet-llm-router listening on http://{bind}:{port} (OpenAI base: /v1)", flush=True)
+    print(f"fleet-llm-router listening on http://{bind}:{port} (OpenAI base: /v1, guide: /llms.txt)", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -953,7 +1329,7 @@ def locate_cli(argv: Sequence[str] | None = None) -> int:
         prog="fleet-locate",
         description="Locate the healthiest live fleet endpoint for a model or capability alias",
     )
-    parser.add_argument("model", nargs="?", help="Model or alias (e.g. qwen4-35b, fleet/qwen, fleet/fast)")
+    parser.add_argument("model", nargs="?", help="Model or alias (e.g. qwen4-35b, fleet/coding, fleet/fast)")
     parser.add_argument("--db", default=str(_default_db_path()))
     parser.add_argument("--caller-host", default=None, help="Optional caller host id (e.g. machen)")
     parser.add_argument("--url-only", action="store_true", help="Print only the resolved base URL")

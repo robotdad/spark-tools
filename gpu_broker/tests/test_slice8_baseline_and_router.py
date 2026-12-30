@@ -634,5 +634,200 @@ class TestModelLocatorAndRouter(unittest.TestCase):
             up2.server_close()
 
 
+    def test_coding_aliases_metadata_tokenize_reasoning_norm_and_llms_txt(self) -> None:
+        seen_posts: list[tuple[str, dict[str, Any]]] = []
+
+        class RichMockVllm(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, fmt: str, *args: Any) -> None:
+                return
+
+            def do_GET(self) -> None:  # noqa: N802
+                if self.path == "/v1/models":
+                    body = json.dumps({
+                        "object": "list",
+                        "data": [
+                            {
+                                "id": "qwen4-35b",
+                                "object": "model",
+                                "root": "RedHatAI/Qwen4-35B-A3B-NVFP4",
+                                "max_model_len": 65536,
+                            }
+                        ],
+                    }).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                self.send_response(404)
+                self.end_headers()
+
+            def do_POST(self) -> None:  # noqa: N802
+                length = int(self.headers.get("Content-Length", "0"))
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                seen_posts.append((self.path, payload))
+
+                if self.path == "/tokenize":
+                    body = json.dumps({
+                        "count": 7,
+                        "max_model_len": 65536,
+                        "tokens": [1, 2, 3, 4, 5, 6, 7],
+                    }).encode()
+                else:
+                    body = json.dumps({
+                        "id": "resp-ok",
+                        "model": payload.get("model"),
+                        "echo_reasoning": payload.get("reasoning"),
+                        "echo_reasoning_effort": payload.get("reasoning_effort"),
+                    }).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        up = ThreadingHTTPServer(("127.0.0.1", 0), RichMockVllm)
+        threading.Thread(target=up.serve_forever, daemon=True).start()
+        router: FleetRouterServer | None = None
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                db = Path(td) / "broker.sqlite3"
+                cands = (
+                    CandidateEndpoint("dyad", f"http://127.0.0.1:{up.server_port}/v1", "vllm", 20),
+                )
+                locator = FleetModelLocator(db_path=db, candidates=cands, cache_ttl_s=30.0)
+                handler = make_router_handler(locator, db_path=db)
+                router = FleetRouterServer(("127.0.0.1", 0), handler)
+                threading.Thread(target=router.serve_forever, daemon=True).start()
+                rport = router.server_port
+
+                # 1. GET /v1/models preserves max_model_len + root on both concrete & coding aliases
+                conn = http.client.HTTPConnection("127.0.0.1", rport, timeout=5)
+                conn.request("GET", "/v1/models")
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                cards = {m["id"]: m for m in json.loads(resp.read().decode())["data"]}
+                conn.close()
+                self.assertEqual(cards["qwen4-35b"]["max_model_len"], 65536)
+                self.assertEqual(cards["qwen4-35b"]["root"], "RedHatAI/Qwen4-35B-A3B-NVFP4")
+                self.assertEqual(cards["fleet/coding"]["resolves_to"], "qwen4-35b")
+                self.assertEqual(cards["fleet/coding"]["max_model_len"], 65536)
+                self.assertEqual(cards["fleet/coding-heavy"]["resolves_to"], "qwen4-35b")
+
+                # 2. GET /v1/models/fleet/coding returns single model card; unknown returns 404
+                conn = http.client.HTTPConnection("127.0.0.1", rport, timeout=5)
+                conn.request("GET", "/v1/models/fleet/coding")
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                card = json.loads(resp.read().decode())
+                self.assertEqual(card["id"], "fleet/coding")
+                self.assertEqual(card["max_model_len"], 65536)
+                conn.close()
+
+                conn = http.client.HTTPConnection("127.0.0.1", rport, timeout=5)
+                conn.request("GET", "/v1/models/does-not-exist")
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 404)
+                resp.read()
+                conn.close()
+
+                # 3. POST /tokenize hits upstream root /tokenize and rewrites fleet/coding -> qwen4-35b
+                conn = http.client.HTTPConnection("127.0.0.1", rport, timeout=5)
+                tok_body = json.dumps({
+                    "model": "fleet/coding",
+                    "messages": [{"role": "user", "content": "count me"}],
+                })
+                conn.request("POST", "/tokenize", body=tok_body, headers={"Content-Type": "application/json"})
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(resp.getheader("X-Fleet-Model"), "qwen4-35b")
+                tok_data = json.loads(resp.read().decode())
+                self.assertEqual(tok_data["count"], 7)
+                conn.close()
+                self.assertEqual(seen_posts[-1][0], "/tokenize")
+                self.assertEqual(seen_posts[-1][1]["model"], "qwen4-35b")
+
+                # 4. reasoning.effort="medium" on /v1/responses normalizes to "low" for qwen4-35b
+                conn = http.client.HTTPConnection("127.0.0.1", rport, timeout=5)
+                r_body = json.dumps({
+                    "model": "fleet/coding",
+                    "input": "hi",
+                    "reasoning": {"effort": "medium"},
+                })
+                conn.request("POST", "/v1/responses", body=r_body, headers={"Content-Type": "application/json"})
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(resp.getheader("X-Fleet-Reasoning-Mapped"), "medium->low")
+                out = json.loads(resp.read().decode())
+                self.assertEqual(out["echo_reasoning"], {"effort": "low"})
+                conn.close()
+
+                # 5. reasoning_effort="off" on /v1/chat/completions normalizes to "none"
+                conn = http.client.HTTPConnection("127.0.0.1", rport, timeout=5)
+                c_body = json.dumps({
+                    "model": "fleet/coding",
+                    "messages": [{"role": "user", "content": "hi"}],
+                    "reasoning_effort": "off",
+                })
+                conn.request("POST", "/v1/chat/completions", body=c_body, headers={"Content-Type": "application/json"})
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(resp.getheader("X-Fleet-Reasoning-Mapped"), "off->none")
+                out = json.loads(resp.read().decode())
+                self.assertEqual(out["echo_reasoning_effort"], "none")
+                conn.close()
+
+                # 6. GET /llms.txt, GET /fleet/status, and OPTIONS CORS preflight work
+                conn = http.client.HTTPConnection("127.0.0.1", rport, timeout=5)
+                conn.request("GET", "/llms.txt")
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                guide = resp.read().decode()
+                conn.close()
+                self.assertIn("fleet/coding", guide)
+                self.assertIn("65536", guide)
+                self.assertIn("~/.codex/fleet.config.toml", guide)
+                self.assertIn("requires_openai_auth = false", guide)
+                self.assertIn("model_context_window = 65536", guide)
+                self.assertIn("provider-vllm", guide)
+                self.assertNotIn("Tailscale Base URL", guide)
+
+                conn = http.client.HTTPConnection("127.0.0.1", rport, timeout=5)
+                conn.request("GET", "/fleet/status")
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                self.assertIn("qwen4-35b", json.loads(resp.read().decode())["live_models"])
+                conn.close()
+
+                conn = http.client.HTTPConnection("127.0.0.1", rport, timeout=5)
+                conn.request("OPTIONS", "/v1/chat/completions")
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 204)
+                self.assertEqual(resp.getheader("Access-Control-Allow-Origin"), "*")
+                resp.read()
+                conn.close()
+
+                # 7. fleet/coding never falls back to inkling-2-mini when only inkling is live
+                inkling_only_locator = FleetModelLocator(
+                    db_path=db,
+                    candidates=(CandidateEndpoint("dyad", "http://dyad.home.lan:8002/v1", "vllm", 20),),
+                    models_fetcher=lambda _u, _t: (True, ("inkling-2-mini",), None),
+                )
+                coding_loc = inkling_only_locator.locate("fleet/coding")
+                self.assertFalse(coding_loc.ok)
+                self.assertEqual(coding_loc.tier, "unavailable")
+                fast_loc = inkling_only_locator.locate("fleet/fast")
+                self.assertTrue(fast_loc.ok)
+                self.assertEqual(fast_loc.resolved_model, "inkling-2-mini")
+        finally:
+            if router is not None:
+                router.shutdown()
+                router.server_close()
+            up.shutdown()
+            up.server_close()
+
 if __name__ == "__main__":
     unittest.main()
